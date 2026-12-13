@@ -15,6 +15,7 @@ from ._runtime import (
     UnsupportedOutputError,
     font_resource,
 )
+from .config import ConfigError, load_config, resolve_config, validate_config
 
 
 def _context(context, library_path):
@@ -33,8 +34,13 @@ def negotiate(*, context=None, library_path=None, options=None):
 
 
 def render(formula, fmt="svg", *, formula_contract=None, options=None,
-           context=None, library_path=None) -> bytes:
-    """Send a render request; native refusals raise EngineError subclasses."""
+           config=None, context=None, library_path=None) -> bytes:
+    """Send a render request; native refusals raise EngineError subclasses.
+
+    config carries a render configuration (a mapping, or the path to a
+    configuration file) into the request's design block.
+    """
     return _context(context, library_path).render(
-        formula, fmt, formula_contract=formula_contract, options=options
+        formula, fmt, formula_contract=formula_contract,
+        options=resolve_config(options, config)
     )
