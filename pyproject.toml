@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "logifos"
-version = "0.1.15"
+version = "0.1.16"
 description = "Python runtime for the logifos math formula renderer"
 readme = "README.md"
 license = "MIT"
