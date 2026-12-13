@@ -78,6 +78,41 @@ The module functions `logifos.negotiate` and `logifos.render` accept either
 `context=engine` or `library_path=...`. Without either they construct a context
 using the selection rules above. There is no mutable process-wide context.
 
+### Render configuration
+
+The design of a render — the spacing, the MATH-table constants the layout
+reads, the canvas and the alternative text — travels in the request's
+`design` block. Author it as a file and hand it to a render call as `config=`:
+
+```yaml
+# design.yaml (a JSON document is also a valid YAML document)
+version: 1
+math_constants:
+  fraction_rule_thickness: 0.08   # any of the 51 MATH constants, in em
+  axis_height: 0.28
+spacing:
+  scale: 1.2                      # multiplies the operator dictionary's spacing
+canvas:
+  padding_px: 4
+  background: "#ffffff"
+alt_text: mathml                  # the SVG <desc> carries the MathML spelling
+```
+
+```python
+svg = logifos.render(model, formula_contract=contract,
+                     options=options, config="design.json")
+```
+
+`config=` accepts a mapping or the path to a configuration file (read with the
+standard library's JSON parser). A field the configuration does not name keeps
+the font's own value, so an empty file changes nothing. `logifos.load_config`
+and `logifos.validate_config` check the closed set of fields (`version`,
+`math_constants`, `spacing`, `canvas`, `alt_text`) and raise `ConfigError` on
+an unknown field or an unsupported version; the engine validates every
+constant name and value inside, refusing typed with the field's path —
+`InvalidRequestError` at `/options/design/math_constants/<name>` for a name it
+does not know. Pass either `config=` or `options["design"]`, never both.
+
 ## Installed-package checks
 
 CI builds the engine cdylib at the revision `native/Cargo.toml` pins and sets
