@@ -39,6 +39,22 @@ def test_validate_config_refuses_an_unknown_field():
         validate_config({"typograpy": {}})
 
 
+def test_validate_config_accepts_every_family_of_the_design_surface():
+    design = validate_config({
+        "typography": {"axis_height_em": 0.28},
+        "script_scale_percent": 70,
+        "script_script_scale_percent": 50,
+        "structures": {"fraction": {"bar": False}},
+    })
+    assert design == {
+        "version": 1,
+        "typography": {"axis_height_em": 0.28},
+        "script_scale_percent": 70,
+        "script_script_scale_percent": 50,
+        "structures": {"fraction": {"bar": False}},
+    }
+
+
 def test_validate_config_refuses_a_non_mapping():
     with pytest.raises(ConfigError, match="must be a mapping"):
         validate_config([1, 2])
