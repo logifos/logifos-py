@@ -154,6 +154,24 @@ def test_refusal_native_font_bytes(native, parsed, fonts, sha256, code, path):
     assert (caught.value.code, caught.value.path) == (code, path)
 
 
+def test_config_design_reaches_the_wire(native, parsed, fonts):
+    # A design the engine accepts proceeds past validation to the font
+    # check: the configuration entrance carried it verbatim.
+    options = logifos.resolve_config(dict(fonts),
+                                     {'structures': {'big_operator': {'grow': False}}})
+    with pytest.raises(logifos.FontError) as caught:
+        native.render(parsed['model'], formula_contract=parsed['formula_contract'],
+                      options=options)
+    assert caught.value.code == 'INVALID_FONT'
+    # A bad design value refuses at its typed path.
+    bad = logifos.resolve_config(dict(fonts),
+                                 {'structures': {'big_operator': {'grow': 'yes'}}})
+    with pytest.raises(logifos.InvalidRequestError) as caught:
+        native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=bad)
+    assert (caught.value.code, caught.value.path) == (
+        'INVALID_REQUEST', '/options/design/structures/big_operator/grow')
+
+
 def test_bytes_native_font_identity_and_per_call_options(native):
     data = bytearray(b'\x00\xff\x01fresh-resource')
     font = logifos.font_resource('math', data, face_index=2)
