@@ -8,7 +8,13 @@ owns the closed set of top-level fields and the conflict rules.
 
 import json
 
-KEYS = frozenset({"version", "math_constants", "spacing", "canvas", "alt_text"})
+# The closed set of the engine's design surface. The engine owns the
+# validation of every name and value inside a field; this set only names
+# the fields that exist, so a typo refuses here instead of travelling.
+KEYS = frozenset({
+    "version", "math_constants", "typography", "script_scale_percent",
+    "script_script_scale_percent", "spacing", "structures", "canvas", "alt_text",
+})
 
 
 class ConfigError(Exception):
