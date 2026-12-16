@@ -109,12 +109,18 @@ def test_unicode_native_counts_utf8_bytes(native):
     assert 'parse failed' in caught.value.message
 
 
-def test_refusal_native_transform_keeps_its_message(native):
+def test_missing_fraction_child_parses_and_the_wire_refuses_it_typed(native, fonts):
+    # plurimath's parser accepts an arity-1 mfrac and spells the missing
+    # child null; the render's wire decode refuses the model typed.
+    parsed = native.request({'abi_version': 1, 'schema_version': 1, 'op': 'parse', 'format': 'mathml',
+                             'source': '<math><mfrac><mi>a</mi></mfrac></math>'})
+    fraction = parsed['model']['fields']['value'][0]
+    assert fraction['class'] == 'Math::Function::Frac'
+    assert fraction['fields']['parameter_two'] is None
     with pytest.raises(logifos.InvalidRequestError) as caught:
-        native.request({'abi_version': 1, 'schema_version': 1, 'op': 'parse', 'format': 'mathml',
-                        'source': '<math><mfrac><mi>a</mi></mfrac></math>'})
-    assert (caught.value.code, caught.value.path) == ('TRANSFORM_FAILED', '/source')
-    assert 'transform failed' in caught.value.message
+        native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=fonts)
+    assert (caught.value.code, caught.value.path, caught.value.stage) == (
+        'INVALID_FORMULA', '/formula', 'contract')
 
 
 @pytest.mark.parametrize('fmt,pinned,with_fonts,exception,code,path', [
