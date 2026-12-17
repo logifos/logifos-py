@@ -109,18 +109,20 @@ def test_unicode_native_counts_utf8_bytes(native):
     assert 'parse failed' in caught.value.message
 
 
-def test_missing_fraction_child_parses_and_the_wire_refuses_it_typed(native, fonts):
+def test_missing_fraction_child_parses_and_the_wire_takes_an_empty_row(native, fonts):
     # plurimath's parser accepts an arity-1 mfrac and spells the missing
-    # child null; the render's wire decode refuses the model typed.
+    # child null; the wire decode reads the null slot as an empty row, so
+    # the render proceeds past the model to the font check (the fixture's
+    # invalid face refuses there).
     parsed = native.request({'abi_version': 1, 'schema_version': 1, 'op': 'parse', 'format': 'mathml',
                              'source': '<math><mfrac><mi>a</mi></mfrac></math>'})
     fraction = parsed['model']['fields']['value'][0]
     assert fraction['class'] == 'Math::Function::Frac'
     assert fraction['fields']['parameter_two'] is None
-    with pytest.raises(logifos.InvalidRequestError) as caught:
+    with pytest.raises(logifos.FontError) as caught:
         native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=fonts)
     assert (caught.value.code, caught.value.path, caught.value.stage) == (
-        'INVALID_FORMULA', '/formula', 'contract')
+        'INVALID_FONT', '/options/fonts', 'contract')
 
 
 @pytest.mark.parametrize('fmt,pinned,with_fonts,exception,code,path', [
