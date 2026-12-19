@@ -122,8 +122,26 @@ jobs:
           python -m pip show logifos
       - name: Fetch the published wheel as published
         shell: bash
+        # The simple index can still lag the upload after the install step's
+        # retry succeeded (0.1.26's Linux audit fetched the stale 0.1.25
+        # wheel here, python#10's sibling): ask for the exact version and
+        # retry until the file is the one this commit published.
         run: |
-          python -m pip download --no-deps --only-binary=:all: --no-cache-dir logifos -d "$RUNNER_TEMP/wheel"
+          want=$(grep -m1 '^version = ' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
+          for attempt in $(seq 1 12); do
+            rm -f "$RUNNER_TEMP"/wheel/*.whl
+            python -m pip download --no-deps --only-binary=:all: --no-cache-dir \
+              "logifos==$want" -d "$RUNNER_TEMP/wheel" || true
+            wheels=("$RUNNER_TEMP"/wheel/*.whl)
+            if [ -e "${wheels[0]}" ]; then
+              echo "fetched ${wheels[0]}"
+              exit 0
+            fi
+            echo "attempt $attempt: PyPI serves no $want wheel yet, waiting"
+            sleep 15
+          done
+          echo "no $want wheel available from PyPI" >&2
+          exit 1
       - name: The installed version is this commit's version
         shell: bash
         run: |
