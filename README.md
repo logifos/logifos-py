@@ -22,13 +22,13 @@ import logifos
 engine = logifos.NativeContext()          # the extension tier
 assert engine.tier == "extension"
 capabilities = logifos.negotiate(context=engine)
-assert {"parse", "render"} <= set(capabilities["implemented_operations"])
+assert {"parse", "render"} <= set(capabilities.implemented_operations)
+assert capabilities.limits.request_bytes == 8_388_608
 
-parsed = engine.request({"abi_version": 1, "schema_version": 1, "op": "parse",
-                         "format": "mathml", "source": "<math><ms>x</ms></math>"})
-svg = engine.render(parsed["model"], formula_contract=parsed["formula_contract"],
-                    options={"fonts": [logifos.font_resource("main", font_bytes)],
-                             "fallback_order": ["main"]})
+result = logifos.render_mathml("<math><ms>x</ms></math>",
+                               fonts=[logifos.font_resource("main", font_bytes)],
+                               context=engine)
+svg = result.svg
 ```
 
 Construction checks ABI version 1, schema version 1, an engine version and the
@@ -43,40 +43,68 @@ matching allocator). Contexts can coexist, and constructing one does not change
 another. Every response is copied into Python-owned bytes and released exactly
 once before JSON decoding. No native response pointer escapes the call.
 
-## Requests, resources and refusals
+## Requests, results and resources
 
-`engine.request(message)` accepts a dictionary or exact `bytes`, `bytearray`
-or `memoryview`. It returns the decoded `result` or raises an `EngineError`
-subclass with `code`, `message`, `path` and `stage`. Dictionary requests use
-UTF-8 without Unicode normalization; byte requests preserve their exact length,
-including embedded NULs, for native decoding. `engine.request_bytes(data)` is
-the low-level transport: it returns the complete JSON envelope as owned bytes,
-including refusal envelopes. It raises for transport or buffer failures.
+Each operation returns a typed result object whose attributes are read by name
+— never a raw wire dictionary:
 
-`engine.render(formula, fmt="svg", formula_contract=identity, options=options)`
-forwards the caller's model and immutable external contract descriptor to the
-engine's layout and SVG emitter. The model and contract come from a parse of
-the same engine, so caller and artifact always agree. PNG requests raise
-`UnsupportedOutputError`; omitting the identity sends null and receives the
-core's `InvalidRequestError`. Negotiation supplies no qualified formula
-identity, so the runtime never invents one.
+* `logifos.Capabilities` — `kind`, `abi_versions`, `schema_versions`,
+  `implemented_operations`, `outputs`, `formula_contract` (a
+  `logifos.ContractIdentity`: `origin`, `revision`, `schema_path`, `sha256`),
+  `syntax_contract` and `limits` (a `logifos.Limits` with one attribute per
+  limit: `request_bytes`, `json_depth`, `source_bytes`, `tree_nodes`,
+  `tree_depth`, `font_count`, `font_bytes`, `total_font_bytes`,
+  `response_bytes`, `glyphs`).
+* `logifos.ParsedFormula` — `model` (the Formula wire model) and
+  `formula_contract`.
+* `logifos.SvgResult` — `svg` (the document; `bytes(result)` encodes it as
+  UTF-8).
+
+`logifos.negotiate(...)` and `engine.negotiate(...)` return `Capabilities`.
+`logifos.parse(source, ...)` and `engine.parse(source, options=None)` parse a
+MathML document and return a `ParsedFormula`. `logifos.render(formula, ...)`
+and `engine.render(formula, fmt="svg", formula_contract=identity, options=options)`
+return an `SvgResult`; `formula_contract` accepts a `ContractIdentity` or its
+mapping. `logifos.render_mathml(source, fonts=..., ...)` and
+`engine.render_mathml(source, fonts=..., fmt="svg", options=None, config=None)`
+parse the MathML document and render it under the contract the parse returned,
+so the model and the contract always agree; the fallback order defaults to the
+fonts' ids. A result that does not match the wire shape raises `ProtocolError`.
+
+The render forwards the caller's model and immutable external contract
+descriptor to the engine's layout and SVG emitter. The model and contract come
+from a parse of the same engine, so caller and artifact always agree. PNG
+requests raise `UnsupportedOutputError`; omitting the identity sends null and
+receives the core's `InvalidRequestError`. Negotiation supplies no qualified
+formula identity, so the runtime never invents one.
+
+`engine.request(message)` is the raw wire entrance: it accepts a dictionary or
+exact `bytes`, `bytearray` or `memoryview` and returns the decoded `result`
+mapping. It raises an `EngineError` subclass with `code`, `message`, `path` and
+`stage`. Dictionary requests use UTF-8 without Unicode normalization; byte
+requests preserve their exact length, including embedded NULs, for native
+decoding. `engine.request_bytes(data)` is the low-level transport: it returns
+the complete JSON envelope as owned bytes, including refusal envelopes. It
+raises for transport or buffer failures.
 
 Options are per call and use the native envelope keys: `font_size_px`, `display`,
 `color`, `limits`, `fonts` and `fallback_order`. The binding does not mutate them
 or retain resources between calls. Create a wire font resource from caller bytes
 with `logifos.font_resource(resource_id, data, face_index=0)`. It computes SHA-256
-and padded base64; put the returned dictionary in `options["fonts"]` and list
-its ID in `options["fallback_order"]`. No fonts are bundled, discovered or
-fetched; a render without fonts refuses `FontError` (`MISSING_FONT`).
+and padded base64; pass the returned mapping in `fonts=` (or `options["fonts"]`,
+listing its ID in `options["fallback_order"]`). No fonts are bundled, discovered
+or fetched; a render without fonts refuses `FontError` (`MISSING_FONT`).
 
 Other native refusals map to `InvalidRequestError`, `ResourceLimitError`,
 `FontError`, `ContractError` or the base `EngineError`. Transport failures raise
 `TransportError` with numeric `status` and symbolic `code`; malformed native
-responses raise `ProtocolError`.
+responses raise `ProtocolError`. The package carries the `py.typed` marker and
+its public functions are annotated for type checkers.
 
-The module functions `logifos.negotiate` and `logifos.render` accept either
-`context=engine` or `library_path=...`. Without either they construct a context
-using the selection rules above. There is no mutable process-wide context.
+The module functions `logifos.negotiate`, `logifos.parse`, `logifos.render` and
+`logifos.render_mathml` accept either `context=engine` or `library_path=...`.
+Without either they construct a context using the selection rules above. There
+is no mutable process-wide context.
 
 ### Render configuration
 
@@ -102,8 +130,9 @@ alt_text: mathml                  # the SVG <desc> carries the MathML spelling
 ```
 
 ```python
-svg = logifos.render(model, formula_contract=contract,
-                     options=options, config="design.json")
+result = logifos.render(model, formula_contract=contract,
+                        options=options, config="design.json")
+svg = result.svg
 ```
 
 `config=` accepts a mapping or the path to a configuration file (read with the

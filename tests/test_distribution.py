@@ -63,7 +63,7 @@ class DistributionSmoke(unittest.TestCase):
         vendored = [name for name in self.names if name.startswith("logifos.libs/")]
         self.assertTrue(all(name.endswith(".so.1") for name in vendored), vendored)
         expected = {"logifos/__init__.py", "logifos/_runtime.py", "logifos/config.py",
-                    extensions[0], licenses[0]}
+                    "logifos/results.py", "logifos/py.typed", extensions[0], licenses[0]}
         expected.update(DIST_INFO + name for name in ("METADATA", "WHEEL", "RECORD"))
         expected.update(sboms)
         expected.update(vendored)
@@ -123,7 +123,8 @@ class DistributionSmoke(unittest.TestCase):
         self.assertEqual(context.tier, "extension")
         self.assertTrue(context.engine_version)
         capabilities = logifos.negotiate(context=context)
-        self.assertEqual(capabilities["kind"], "capabilities")
+        self.assertEqual(capabilities.kind, "capabilities")
+        self.assertEqual(capabilities.limits.request_bytes, 8388608)
 
     def test_installed_explicit_library_selection_refuses_missing_library(self):
         import logifos

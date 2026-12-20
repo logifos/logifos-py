@@ -22,7 +22,11 @@ class Library:
     """Return predetermined transport bytes and track their ownership."""
 
     def __init__(self, response=b'{}', *, abi=1, schema=1, features=3, status=0):
-        self.response, self.status = response, status
+        if isinstance(response, (list, tuple)):
+            self.responses, self.response = list(response), None
+        else:
+            self.responses, self.response = None, response
+        self.status = status
         self.live, self.freed, self.inputs = {}, [], []
         self.logifos_abi_version = Function(lambda: abi)
         self.logifos_schema_version = Function(lambda: schema)
@@ -35,12 +39,13 @@ class Library:
         self.inputs.append(ctypes.string_at(source, length))
         if self.status:
             return self.status
-        storage = (ctypes.c_uint8 * len(self.response)).from_buffer_copy(self.response)
+        payload = self.responses.pop(0) if self.responses is not None else self.response
+        storage = (ctypes.c_uint8 * len(payload)).from_buffer_copy(payload)
         address = ctypes.addressof(storage)
         self.live[address] = storage
         buffer = ctypes.cast(out, ctypes.POINTER(_runtime._Buffer)).contents
         buffer.ptr = ctypes.cast(storage, ctypes.POINTER(ctypes.c_uint8))
-        buffer.len = len(self.response)
+        buffer.len = len(payload)
         return 0
 
     def free(self, buffer):
@@ -142,8 +147,7 @@ def test_refusal_malformed_response_is_freed(monkeypatch, response):
 def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     # Fixed text exercises encoding only; it is not an engine render baseline.
     svg = '<svg xmlns="http://www.w3.org/2000/svg"><title>α\x00𝛽</title></svg>'
-    library = Library(envelope({'kind': 'svg', 'media_type': 'image/svg+xml',
-                                'encoding': 'utf-8', 'svg': svg}))
+    library = Library(envelope({'svg': svg}))
     context = bind(monkeypatch, library)
     formula = {'opaque': 'αe\u0301𝛽'}
     options = {'color': '#123456', 'fonts': [logifos.font_resource('math', b'\x00\xff')],
@@ -151,12 +155,109 @@ def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     before = json.dumps(options)
     result = logifos.render(formula, context=context, formula_contract={'opaque': True},
                             options=options)
-    assert result == svg.encode('utf-8') and type(result) is bytes
+    assert type(result) is logifos.SvgResult
+    assert result.svg == svg and bytes(result) == svg.encode('utf-8')
     wire = json.loads(library.inputs[0])
     assert wire['formula'] == formula and wire['options'] == options
     assert '𝛽'.encode('utf-8') in library.inputs[0]
     assert json.dumps(options) == before
     assert not library.live and len(library.freed) == 1
+
+
+@pytest.mark.parametrize('result', [{'kind': 'svg', 'media_type': 'image/svg+xml',
+                                    'encoding': 'utf-8', 'svg': '<svg/>'},
+                                   {'svg': 1}, {'svg': '<svg/>', 'metrics': {}}, {}])
+def test_render_refuses_a_malformed_svg_result(monkeypatch, result):
+    context = bind(monkeypatch, Library(envelope(result)))
+    with pytest.raises(logifos.ProtocolError, match='render result'):
+        logifos.render({}, context=context, formula_contract={'opaque': True})
+
+
+CONTRACT = {'origin': 'https://example.invalid/formula', 'revision': 'a' * 40,
+            'schema_path': 'formula.json', 'sha256': 'b' * 64}
+LIMITS = {'request_bytes': 8388608, 'json_depth': 32, 'source_bytes': 65536,
+          'tree_nodes': 100000, 'tree_depth': 128, 'font_count': 16,
+          'font_bytes': 4194304, 'total_font_bytes': 4194304,
+          'response_bytes': 1048576, 'glyphs': 100000}
+CAPABILITIES = {'kind': 'capabilities', 'abi_versions': [1], 'schema_versions': [1],
+                'implemented_operations': ['negotiate', 'parse', 'render'],
+                'outputs': ['svg'], 'formula_contract': CONTRACT,
+                'syntax_contract': None, 'limits': LIMITS}
+
+
+def test_negotiate_returns_typed_capabilities(monkeypatch):
+    context = bind(monkeypatch, Library(envelope(CAPABILITIES)))
+    capabilities = logifos.negotiate(context=context, options={'color': '#123456'})
+    assert type(capabilities) is logifos.Capabilities
+    assert capabilities.kind == 'capabilities'
+    assert (capabilities.abi_versions, capabilities.schema_versions) == ((1,), (1,))
+    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render')
+    assert capabilities.outputs == ('svg',)
+    assert type(capabilities.formula_contract) is logifos.ContractIdentity
+    assert capabilities.formula_contract.to_dict() == CONTRACT
+    assert capabilities.syntax_contract is None
+    assert type(capabilities.limits) is logifos.Limits
+    assert capabilities.limits.request_bytes == 8388608
+
+
+@pytest.mark.parametrize('result', [{'kind': 'capabilities'},
+                                   {**CAPABILITIES, 'kind': 'other'},
+                                   {**CAPABILITIES, 'outputs': 'svg'},
+                                   {**CAPABILITIES, 'formula_contract': {}},
+                                   {**CAPABILITIES, 'limits': {}}])
+def test_negotiate_refuses_malformed_capabilities(monkeypatch, result):
+    context = bind(monkeypatch, Library(envelope(result)))
+    with pytest.raises(logifos.ProtocolError, match='malformed'):
+        logifos.negotiate(context=context)
+
+
+def test_parse_sends_the_mathml_and_returns_the_typed_model(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library(envelope(parsed))
+    context = bind(monkeypatch, library)
+    result = context.parse('<math><mi>x</mi></math>')
+    assert type(result) is logifos.ParsedFormula
+    assert result.model == parsed['model']
+    assert result.formula_contract.to_dict() == CONTRACT
+    wire = json.loads(library.inputs[0])
+    assert wire['op'] == 'parse' and wire['format'] == 'mathml'
+    assert wire['source'] == '<math><mi>x</mi></math>'
+
+
+def test_render_mathml_parses_and_renders_under_the_parsed_contract(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library([envelope(parsed), envelope({'svg': '<svg/>'})])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    result = logifos.render_mathml('<math><mi>x</mi></math>', fonts=fonts, context=context)
+    assert result.svg == '<svg/>'
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['op'] == 'parse'
+    assert second['op'] == 'render'
+    assert second['formula'] == parsed['model']
+    assert second['formula_contract'] == CONTRACT
+    assert second['options']['fonts'] == fonts
+    assert second['options']['fallback_order'] == ['main']
+
+
+def test_render_accepts_a_typed_contract_identity(monkeypatch):
+    library = Library(envelope({'svg': '<svg/>'}))
+    context = bind(monkeypatch, library)
+    identity = logifos.ContractIdentity(**CONTRACT)
+    result = context.render({}, formula_contract=identity)
+    assert result.svg == '<svg/>'
+    assert json.loads(library.inputs[0])['formula_contract'] == identity.to_dict()
+
+
+def test_results_parse_the_engine_wire_shapes():
+    parsed = logifos.ParsedFormula.from_result({'model': {}, 'formula_contract': CONTRACT})
+    assert parsed.formula_contract == logifos.ContractIdentity(**CONTRACT)
+    with pytest.raises(logifos.ProtocolError, match='parse result'):
+        logifos.ParsedFormula.from_result({'model': []})
+    with pytest.raises(logifos.ProtocolError, match='contract identity'):
+        logifos.ContractIdentity.from_result({'origin': 1})
+    with pytest.raises(logifos.ProtocolError, match='limits'):
+        logifos.Limits.from_result({'request_bytes': 1})
 
 
 def test_independent_contexts_keep_allocator_pairs(monkeypatch):

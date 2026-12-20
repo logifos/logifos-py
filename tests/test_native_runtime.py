@@ -42,9 +42,8 @@ def contract():
 
 @pytest.fixture
 def parsed(native, capabilities):
-    result = native.request({'abi_version': 1, 'schema_version': 1, 'op': 'parse',
-                             'format': 'mathml', 'source': '<math><mi>x</mi></math>'})
-    assert result['formula_contract'] == capabilities['formula_contract']
+    result = native.parse('<math><mi>x</mi></math>')
+    assert result.formula_contract == capabilities.formula_contract
     return result
 
 
@@ -60,18 +59,21 @@ def fonts():
 def test_negotiate_native_capabilities(native, capabilities):
     assert (native.abi_version, native.schema_version, native.features & 7) == (1, 1, 7)
     assert native.engine_version
-    assert capabilities['kind'] == 'capabilities'
-    assert capabilities['implemented_operations'] == ['negotiate', 'parse', 'render']
-    assert capabilities['outputs'] == ['svg']
-    assert set(capabilities['formula_contract']) == {'origin', 'revision', 'schema_path', 'sha256'}
-    assert capabilities['syntax_contract'] is None
-    assert capabilities['limits']['request_bytes'] == 8388608
+    assert isinstance(capabilities, logifos.Capabilities)
+    assert capabilities.kind == 'capabilities'
+    assert capabilities.abi_versions == (1,)
+    assert capabilities.schema_versions == (1,)
+    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render')
+    assert capabilities.outputs == ('svg',)
+    assert isinstance(capabilities.formula_contract, logifos.ContractIdentity)
+    assert capabilities.syntax_contract is None
+    assert capabilities.limits.request_bytes == 8388608
 
 
 def test_parse_native_returns_the_model_under_the_negotiated_contract(parsed, capabilities):
-    assert set(parsed) == {'model', 'formula_contract'}
-    assert parsed['formula_contract'] == capabilities['formula_contract']
-    assert set(parsed['model']) == {'class', 'fields'}
+    assert isinstance(parsed, logifos.ParsedFormula)
+    assert parsed.formula_contract == capabilities.formula_contract
+    assert set(parsed.model) == {'class', 'fields'}
 
 
 @pytest.mark.parametrize('payload,code', [(b'', 'INVALID_JSON'), (b'\xff', 'INVALID_UTF8'),
@@ -114,13 +116,12 @@ def test_missing_fraction_child_parses_and_the_wire_takes_an_empty_row(native, f
     # child null; the wire decode reads the null slot as an empty row, so
     # the render proceeds past the model to the font check (the fixture's
     # invalid face refuses there).
-    parsed = native.request({'abi_version': 1, 'schema_version': 1, 'op': 'parse', 'format': 'mathml',
-                             'source': '<math><mfrac><mi>a</mi></mfrac></math>'})
-    fraction = parsed['model']['fields']['value'][0]
+    parsed = native.parse('<math><mfrac><mi>a</mi></mfrac></math>')
+    fraction = parsed.model['fields']['value'][0]
     assert fraction['class'] == 'Math::Function::Frac'
     assert fraction['fields']['parameter_two'] is None
     with pytest.raises(logifos.FontError) as caught:
-        native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=fonts)
+        native.render(parsed.model, formula_contract=parsed.formula_contract, options=fonts)
     assert (caught.value.code, caught.value.path, caught.value.stage) == (
         'INVALID_FONT', '/options/fonts', 'contract')
 
@@ -136,7 +137,7 @@ def test_refusal_native_render_details(native, capabilities, contract, fonts, fm
                                        with_fonts, exception, code, path):
     with pytest.raises(exception) as caught:
         logifos.render({'opaque': 'α'}, fmt, context=native,
-                       formula_contract=capabilities['formula_contract'] if pinned else contract,
+                       formula_contract=capabilities.formula_contract if pinned else contract,
                        options=fonts if with_fonts else None)
     error = caught.value
     assert (error.code, error.path, error.stage) == (code, path, 'contract')
@@ -154,11 +155,11 @@ def test_refusal_native_missing_contract_is_not_invented(native):
     ('0' * 64, 'FONT_HASH_MISMATCH', '/options/fonts/0/sha256'),
 ])
 def test_refusal_native_font_bytes(native, parsed, fonts, sha256, code, path):
-    assert native.negotiate(options=fonts)['kind'] == 'capabilities'
+    assert native.negotiate(options=fonts).kind == 'capabilities'
     if sha256:
         fonts['fonts'][0]['sha256'] = sha256
     with pytest.raises(logifos.FontError) as caught:
-        native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=fonts)
+        native.render(parsed.model, formula_contract=parsed.formula_contract, options=fonts)
     assert (caught.value.code, caught.value.path) == (code, path)
 
 
@@ -168,14 +169,14 @@ def test_config_design_reaches_the_wire(native, parsed, fonts):
     options = logifos.resolve_config(dict(fonts),
                                      {'structures': {'big_operator': {'grow': False}}})
     with pytest.raises(logifos.FontError) as caught:
-        native.render(parsed['model'], formula_contract=parsed['formula_contract'],
+        native.render(parsed.model, formula_contract=parsed.formula_contract,
                       options=options)
     assert caught.value.code == 'INVALID_FONT'
     # A bad design value refuses at its typed path.
     bad = logifos.resolve_config(dict(fonts),
                                  {'structures': {'big_operator': {'grow': 'yes'}}})
     with pytest.raises(logifos.InvalidRequestError) as caught:
-        native.render(parsed['model'], formula_contract=parsed['formula_contract'], options=bad)
+        native.render(parsed.model, formula_contract=parsed.formula_contract, options=bad)
     assert (caught.value.code, caught.value.path) == (
         'INVALID_REQUEST', '/options/design/structures/big_operator/grow')
 
@@ -188,11 +189,11 @@ def test_bytes_native_font_identity_and_per_call_options(native):
     assert font['face_index'] == 2
     options = {'fonts': [font], 'fallback_order': ['math'], 'color': '#102030'}
     before = json.dumps(options)
-    assert native.negotiate(options=options)['kind'] == 'capabilities'
+    assert native.negotiate(options=options).kind == 'capabilities'
     assert json.dumps(options) == before
-    assert native.negotiate()['limits']['source_bytes'] == 65536
-    assert native.negotiate(options={'limits': {'source_bytes': 4}})['limits']['source_bytes'] == 4
-    assert native.negotiate()['limits']['source_bytes'] == 65536
+    assert native.negotiate().limits.source_bytes == 65536
+    assert native.negotiate(options={'limits': {'source_bytes': 4}}).limits.source_bytes == 4
+    assert native.negotiate().limits.source_bytes == 65536
     with pytest.raises(logifos.InvalidRequestError) as caught:
         native.negotiate(options={'unknown': True})
     assert caught.value.code == 'UNKNOWN_OPTION'
@@ -210,7 +211,7 @@ def test_independent_contexts_native_libraries(library_path, tmp_path, monkeypat
     assert left.negotiate() == right.negotiate()
     assert logifos.negotiate(library_path=library_path) == logifos.negotiate()
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert all(pool.map(lambda context: context.negotiate()['kind'] == 'capabilities',
+        assert all(pool.map(lambda context: context.negotiate().kind == 'capabilities',
                             [left, right] * 20))
 
 
@@ -224,7 +225,7 @@ def test_repeated_cleanup_native_success_refusal_and_copy_failure(native, contra
 
     monkeypatch.setattr(native, '_free', record_free)
     for _ in range(200):
-        assert native.negotiate()['kind'] == 'capabilities'
+        assert native.negotiate().kind == 'capabilities'
         with pytest.raises(logifos.FontError):
             native.render({}, formula_contract=contract)
     assert len(freed) == 400 and all(ptr and size for ptr, size in freed)
@@ -235,5 +236,5 @@ def test_repeated_cleanup_native_success_refusal_and_copy_failure(native, contra
         with pytest.raises(MemoryError):
             native.negotiate()
     assert len(freed) == 401
-    assert native.negotiate()['kind'] == 'capabilities'
+    assert native.negotiate().kind == 'capabilities'
     assert len(freed) == 402
