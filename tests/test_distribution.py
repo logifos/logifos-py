@@ -123,7 +123,8 @@ class DistributionSmoke(unittest.TestCase):
         self.assertEqual(context.tier, "extension")
         self.assertTrue(context.engine_version)
         capabilities = logifos.negotiate(context=context)
-        self.assertEqual(capabilities["kind"], "capabilities")
+        self.assertEqual(capabilities.kind, "capabilities")
+        self.assertEqual(capabilities.limits.request_bytes, 8388608)
 
     def test_installed_explicit_library_selection_refuses_missing_library(self):
         import logifos
