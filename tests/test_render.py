@@ -142,8 +142,7 @@ def test_refusal_malformed_response_is_freed(monkeypatch, response):
 def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     # Fixed text exercises encoding only; it is not an engine render baseline.
     svg = '<svg xmlns="http://www.w3.org/2000/svg"><title>α\x00𝛽</title></svg>'
-    library = Library(envelope({'kind': 'svg', 'media_type': 'image/svg+xml',
-                                'encoding': 'utf-8', 'svg': svg}))
+    library = Library(envelope({'svg': svg}))
     context = bind(monkeypatch, library)
     formula = {'opaque': 'αe\u0301𝛽'}
     options = {'color': '#123456', 'fonts': [logifos.font_resource('math', b'\x00\xff')],
@@ -157,6 +156,15 @@ def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     assert '𝛽'.encode('utf-8') in library.inputs[0]
     assert json.dumps(options) == before
     assert not library.live and len(library.freed) == 1
+
+
+@pytest.mark.parametrize('result', [{'kind': 'svg', 'media_type': 'image/svg+xml',
+                                    'encoding': 'utf-8', 'svg': '<svg/>'},
+                                   {'svg': 1}, {'svg': '<svg/>', 'metrics': {}}, {}])
+def test_render_refuses_a_malformed_svg_result(monkeypatch, result):
+    context = bind(monkeypatch, Library(envelope(result)))
+    with pytest.raises(logifos.ProtocolError, match='SVG'):
+        logifos.render({}, context=context, formula_contract={'opaque': True})
 
 
 def test_independent_contexts_keep_allocator_pairs(monkeypatch):

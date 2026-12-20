@@ -274,9 +274,6 @@ class NativeContext:
         if options is not None:
             request["options"] = options
         result = self.request(request)
-        if (result.get("kind") != "svg"
-                or result.get("media_type") != "image/svg+xml"
-                or result.get("encoding") != "utf-8"
-                or not isinstance(result.get("svg"), str)):
+        if set(result) != {"svg"} or not isinstance(result["svg"], str):
             raise ProtocolError("expected a UTF-8 SVG result")
         return result["svg"].encode("utf-8")
