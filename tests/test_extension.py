@@ -37,26 +37,22 @@ def test_an_explicit_path_still_selects_the_ctypes_tier(tmp_path):
 
 def test_negotiate_advertises_the_engine_operations(context):
     result = logifos.negotiate(context=context)
-    assert result["kind"] == "capabilities"
-    assert {"parse", "render"} <= set(result["implemented_operations"])
+    assert isinstance(result, logifos.Capabilities)
+    assert result.kind == "capabilities"
+    assert {"parse", "render"} <= set(result.implemented_operations)
 
 
 def test_a_mathml_parse_round_trips_through_the_extension(context):
-    result = context.request({
-        "abi_version": 1, "schema_version": 1, "op": "parse",
-        "format": "mathml", "source": "<math><ms>x</ms></math>",
-    })
-    assert result["model"]
-    assert result["formula_contract"]["sha256"]
+    result = context.parse("<math><ms>x</ms></math>")
+    assert isinstance(result, logifos.ParsedFormula)
+    assert result.model
+    assert result.formula_contract.sha256
 
 
 def test_a_fontless_render_refuses_typed(context):
-    parsed = context.request({
-        "abi_version": 1, "schema_version": 1, "op": "parse",
-        "format": "mathml", "source": "<math><mi>x</mi></math>",
-    })
+    parsed = context.parse("<math><mi>x</mi></math>")
     with pytest.raises(logifos.FontError) as caught:
-        context.render(parsed["model"], formula_contract=parsed["formula_contract"])
+        context.render(parsed.model, formula_contract=parsed.formula_contract)
     assert caught.value.code == "MISSING_FONT"
 
 

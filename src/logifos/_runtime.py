@@ -7,6 +7,9 @@ import hashlib
 import json
 import os
 
+from .config import resolve_config
+from .results import Capabilities, ContractIdentity, ParsedFormula, SvgResult
+
 
 _ABI_VERSION = 1
 _SCHEMA_VERSION = 1
@@ -250,30 +253,47 @@ class NativeContext:
                                  separators=(",", ":")).encode("utf-8")
         return _result(self.request_bytes(payload))
 
-    def negotiate(self, *, options=None):
+    def negotiate(self, *, options=None) -> Capabilities:
         """Query capabilities with options scoped to this call."""
         request = {"abi_version": 1, "schema_version": 1, "op": "negotiate"}
         if options is not None:
             request["options"] = options
-        result = self.request(request)
-        if (result.get("kind") != "capabilities"
-                or result.get("abi_versions") != [1]
-                or result.get("schema_versions") != [1]):
-            raise ProtocolError("invalid native capabilities")
-        return result
+        return Capabilities.from_result(self.request(request))
 
-    def render(self, formula, fmt="svg", *, formula_contract=None, options=None) -> bytes:
+    def parse(self, source, *, options=None) -> ParsedFormula:
+        """Parse a MathML document into the Formula wire model and its contract."""
+        request = {"abi_version": 1, "schema_version": 1, "op": "parse",
+                   "format": "mathml", "source": source}
+        if options is not None:
+            request["options"] = options
+        return ParsedFormula.from_result(self.request(request))
+
+    def render(self, formula, fmt="svg", *, formula_contract=None, options=None) -> SvgResult:
         """Forward the caller's model, identity and options without conversion.
 
         A missing identity is sent as null for the core to refuse. Rendering
         requires an implemented native operation and a qualified caller model.
+        ``formula_contract`` accepts a ``ContractIdentity`` or its mapping.
         """
+        if isinstance(formula_contract, ContractIdentity):
+            formula_contract = formula_contract.to_dict()
         request = {"abi_version": 1, "schema_version": 1, "op": "render",
                    "formula": formula, "formula_contract": formula_contract,
                    "output": fmt}
         if options is not None:
             request["options"] = options
-        result = self.request(request)
-        if set(result) != {"svg"} or not isinstance(result["svg"], str):
-            raise ProtocolError("expected a UTF-8 SVG result")
-        return result["svg"].encode("utf-8")
+        return SvgResult.from_result(self.request(request))
+
+    def render_mathml(self, source, *, fonts, fmt="svg", options=None, config=None) -> SvgResult:
+        """Parse a MathML document and render it under the parsed contract.
+
+        ``fonts`` is a list of ``logifos.font_resource`` mappings; the
+        fallback order defaults to their ids. ``config`` is a render
+        configuration (a mapping or the path to a configuration file).
+        """
+        parsed = self.parse(source)
+        render_options = dict(resolve_config(options, config) or {})
+        render_options["fonts"] = fonts
+        render_options.setdefault("fallback_order", [font["id"] for font in fonts])
+        return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
+                           options=render_options)

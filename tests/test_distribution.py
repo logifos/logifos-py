@@ -63,7 +63,7 @@ class DistributionSmoke(unittest.TestCase):
         vendored = [name for name in self.names if name.startswith("logifos.libs/")]
         self.assertTrue(all(name.endswith(".so.1") for name in vendored), vendored)
         expected = {"logifos/__init__.py", "logifos/_runtime.py", "logifos/config.py",
-                    extensions[0], licenses[0]}
+                    "logifos/results.py", "logifos/py.typed", extensions[0], licenses[0]}
         expected.update(DIST_INFO + name for name in ("METADATA", "WHEEL", "RECORD"))
         expected.update(sboms)
         expected.update(vendored)

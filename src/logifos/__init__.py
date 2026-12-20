@@ -16,6 +16,7 @@ from ._runtime import (
     font_resource,
 )
 from .config import ConfigError, load_config, resolve_config, validate_config
+from .results import Capabilities, ContractIdentity, Limits, ParsedFormula, SvgResult
 
 
 def _context(context, library_path):
@@ -28,19 +29,37 @@ def _context(context, library_path):
     return NativeContext(library_path)
 
 
-def negotiate(*, context=None, library_path=None, options=None):
+def negotiate(*, context=None, library_path=None, options=None) -> Capabilities:
     """Return capabilities from the selected native library."""
     return _context(context, library_path).negotiate(options=options)
 
 
+def parse(source, *, options=None, context=None, library_path=None) -> ParsedFormula:
+    """Parse a MathML document into the typed Formula model and contract."""
+    return _context(context, library_path).parse(source, options=options)
+
+
 def render(formula, fmt="svg", *, formula_contract=None, options=None,
-           config=None, context=None, library_path=None) -> bytes:
+           config=None, context=None, library_path=None) -> SvgResult:
     """Send a render request; native refusals raise EngineError subclasses.
 
-    config carries a render configuration (a mapping, or the path to a
-    configuration file) into the request's design block.
+    Returns the typed SVG result. config carries a render configuration (a
+    mapping, or the path to a configuration file) into the request's design
+    block.
     """
     return _context(context, library_path).render(
         formula, fmt, formula_contract=formula_contract,
         options=resolve_config(options, config)
+    )
+
+
+def render_mathml(source, *, fonts, fmt="svg", options=None, config=None,
+                  context=None, library_path=None) -> SvgResult:
+    """Parse MathML and render it under the parsed contract identity.
+
+    fonts is a list of logifos.font_resource mappings; the fallback order
+    defaults to their ids.
+    """
+    return _context(context, library_path).render_mathml(
+        source, fonts=fonts, fmt=fmt, options=options, config=config
     )
