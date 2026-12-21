@@ -268,6 +268,14 @@ class NativeContext:
             request["options"] = options
         return ParsedFormula.from_result(self.request(request))
 
+    def parse_latex(self, source, *, options=None) -> ParsedFormula:
+        """Parse a LaTeX source document into the Formula wire model and its contract."""
+        request = {"abi_version": 1, "schema_version": 1, "op": "parse",
+                   "format": "latex", "source": source}
+        if options is not None:
+            request["options"] = options
+        return ParsedFormula.from_result(self.request(request))
+
     def render(self, formula, fmt="svg", *, formula_contract=None, options=None) -> SvgResult:
         """Forward the caller's model, identity and options without conversion.
 
@@ -292,8 +300,21 @@ class NativeContext:
         configuration (a mapping or the path to a configuration file).
         """
         parsed = self.parse(source)
+        return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
+                           options=self._render_options(options, config, fonts))
+
+    def render_latex(self, source, *, fonts, fmt="svg", options=None, config=None) -> SvgResult:
+        """Parse a LaTeX source document and render it under the parsed contract.
+
+        ``fonts`` and ``config`` are those of :meth:`render_mathml`.
+        """
+        parsed = self.parse_latex(source)
+        return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
+                           options=self._render_options(options, config, fonts))
+
+    @staticmethod
+    def _render_options(options, config, fonts):
         render_options = dict(resolve_config(options, config) or {})
         render_options["fonts"] = fonts
         render_options.setdefault("fallback_order", [font["id"] for font in fonts])
-        return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
-                           options=render_options)
+        return render_options
