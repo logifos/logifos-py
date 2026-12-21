@@ -39,6 +39,11 @@ def parse(source, *, options=None, context=None, library_path=None) -> ParsedFor
     return _context(context, library_path).parse(source, options=options)
 
 
+def parse_latex(source, *, options=None, context=None, library_path=None) -> ParsedFormula:
+    """Parse a LaTeX source document into the typed Formula model and contract."""
+    return _context(context, library_path).parse_latex(source, options=options)
+
+
 def render(formula, fmt="svg", *, formula_contract=None, options=None,
            config=None, context=None, library_path=None) -> SvgResult:
     """Send a render request; native refusals raise EngineError subclasses.
@@ -61,5 +66,17 @@ def render_mathml(source, *, fonts, fmt="svg", options=None, config=None,
     defaults to their ids.
     """
     return _context(context, library_path).render_mathml(
+        source, fonts=fonts, fmt=fmt, options=options, config=config
+    )
+
+
+def render_latex(source, *, fonts, fmt="svg", options=None, config=None,
+                 context=None, library_path=None) -> SvgResult:
+    """Parse LaTeX and render it under the parsed contract identity.
+
+    fonts is a list of logifos.font_resource mappings; the fallback order
+    defaults to their ids.
+    """
+    return _context(context, library_path).render_latex(
         source, fonts=fonts, fmt=fmt, options=options, config=config
     )

@@ -69,7 +69,12 @@ mapping. `logifos.render_mathml(source, fonts=..., ...)` and
 `engine.render_mathml(source, fonts=..., fmt="svg", options=None, config=None)`
 parse the MathML document and render it under the contract the parse returned,
 so the model and the contract always agree; the fallback order defaults to the
-fonts' ids. A result that does not match the wire shape raises `ProtocolError`.
+fonts' ids. `logifos.parse_latex(source, ...)` / `engine.parse_latex(source)`
+parse LaTeX through plurimath's conversion boundary into the same Formula
+model, and `logifos.render_latex(source, fonts=..., ...)` /
+`engine.render_latex(...)` render the LaTeX source end to end under the
+contract its parse returned. A result that does not match the wire shape
+raises `ProtocolError`.
 
 The render forwards the caller's model and immutable external contract
 descriptor to the engine's layout and SVG emitter. The model and contract come

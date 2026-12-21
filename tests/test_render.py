@@ -178,9 +178,9 @@ CONTRACT = {'origin': 'https://example.invalid/formula', 'revision': 'a' * 40,
 LIMITS = {'request_bytes': 8388608, 'json_depth': 32, 'source_bytes': 65536,
           'tree_nodes': 100000, 'tree_depth': 128, 'font_count': 16,
           'font_bytes': 4194304, 'total_font_bytes': 4194304,
-          'response_bytes': 1048576, 'glyphs': 100000}
+          'response_bytes': 8388608, 'glyphs': 100000, 'batch_items': 1024}
 CAPABILITIES = {'kind': 'capabilities', 'abi_versions': [1], 'schema_versions': [1],
-                'implemented_operations': ['negotiate', 'parse', 'render'],
+                'implemented_operations': ['negotiate', 'parse', 'render', 'batch'],
                 'outputs': ['svg'], 'formula_contract': CONTRACT,
                 'syntax_contract': None, 'limits': LIMITS}
 
@@ -191,7 +191,7 @@ def test_negotiate_returns_typed_capabilities(monkeypatch):
     assert type(capabilities) is logifos.Capabilities
     assert capabilities.kind == 'capabilities'
     assert (capabilities.abi_versions, capabilities.schema_versions) == ((1,), (1,))
-    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render')
+    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render', 'batch')
     assert capabilities.outputs == ('svg',)
     assert type(capabilities.formula_contract) is logifos.ContractIdentity
     assert capabilities.formula_contract.to_dict() == CONTRACT
@@ -233,6 +233,34 @@ def test_render_mathml_parses_and_renders_under_the_parsed_contract(monkeypatch)
     assert result.svg == '<svg/>'
     first, second = (json.loads(payload) for payload in library.inputs)
     assert first['op'] == 'parse'
+    assert second['op'] == 'render'
+    assert second['formula'] == parsed['model']
+    assert second['formula_contract'] == CONTRACT
+    assert second['options']['fonts'] == fonts
+    assert second['options']['fallback_order'] == ['main']
+
+
+def test_parse_latex_sends_the_latex_format_and_returns_the_typed_model(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library(envelope(parsed))
+    context = bind(monkeypatch, library)
+    result = logifos.parse_latex('x + 1', context=context)
+    assert type(result) is logifos.ParsedFormula
+    assert result.model == parsed['model']
+    wire = json.loads(library.inputs[0])
+    assert wire['op'] == 'parse' and wire['format'] == 'latex'
+    assert wire['source'] == 'x + 1'
+
+
+def test_render_latex_parses_and_renders_under_the_parsed_contract(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library([envelope(parsed), envelope({'svg': '<svg/>'})])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    result = logifos.render_latex('x + 1', fonts=fonts, context=context)
+    assert result.svg == '<svg/>'
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['op'] == 'parse' and first['format'] == 'latex'
     assert second['op'] == 'render'
     assert second['formula'] == parsed['model']
     assert second['formula_contract'] == CONTRACT

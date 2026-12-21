@@ -63,7 +63,7 @@ def test_negotiate_native_capabilities(native, capabilities):
     assert capabilities.kind == 'capabilities'
     assert capabilities.abi_versions == (1,)
     assert capabilities.schema_versions == (1,)
-    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render')
+    assert capabilities.implemented_operations == ('negotiate', 'parse', 'render', 'batch')
     assert capabilities.outputs == ('svg',)
     assert isinstance(capabilities.formula_contract, logifos.ContractIdentity)
     assert capabilities.syntax_contract is None

@@ -56,6 +56,7 @@ class Limits:
     total_font_bytes: int
     response_bytes: int
     glyphs: int
+    batch_items: int
 
     @classmethod
     def from_result(cls, result):
