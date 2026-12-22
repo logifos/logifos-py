@@ -36,10 +36,6 @@ jobs:
 
   publish:
     needs: wheels
-    # The QEMU green-watch legs (allow_fail) must not hold the upload: it
-    # proceeds with the wheels that built, the native-platform assertion
-    # below is the gate, and the audit stays the honesty leg.
-    if: ${{ !cancelled() && needs.wheels.result != 'skipped' }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -50,12 +46,14 @@ jobs:
           pattern: wheels-*
           path: dist
           merge-multiple: true
-      - name: Assert every native platform is staged
+      - name: Assert every platform is staged
         shell: bash
         run: |
           ls dist
-          for pattern in 'manylinux*_x86_64' 'manylinux*_aarch64' 'musllinux*_aarch64' \
-            'macosx_*' 'win_amd64' 'win_arm64' 'win32'; do
+          for pattern in 'manylinux2014_x86_64*' 'manylinux2014_aarch64*' 'manylinux2014_armv7l*' \
+            'manylinux2014_i686*' 'manylinux2014_ppc64le*' 'manylinux2014_s390x*' \
+            'musllinux_1_2_x86_64' 'musllinux_1_2_aarch64' 'musllinux_1_2_armv7l' 'musllinux_1_2_i686' \
+            'macosx_*universal2*' 'win_amd64' 'win_arm64' 'win32'; do
             found=false
             for wheel in dist/*.whl; do
               [[ $(basename "$wheel") == *-$pattern.whl ]] && found=true

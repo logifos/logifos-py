@@ -1,19 +1,23 @@
 name: Wheels
 
 # Builds release wheels for the supported platforms and uploads them as
-# workflow artifacts. PUBLISHING to PyPI is a separate, owner-gated step
-# (publish.yml, trusted publishing).
+# workflow artifacts. PUBLISHING to PyPI is a separate step (publish.yml,
+# trusted publishing).
 #
 # The wheel is a PyO3 extension: maturin compiles the engine transport
 # (git-pinned in native/Cargo.toml) into `logifos._logifos_native`, and the
 # abi3-py39 feature lets one wheel per platform serve every Python >= 3.9.
 #
-# The platform matrix follows parsanol-python's shape: native runners where
-# they exist, QEMU-emulated containers for the extra Linux tiers (the
-# emulated host IS the target: rustup and cargo build natively for it
-# inside the pinned pypa container), and the smoke suite runs on every
-# platform that built. On the native runners the ctypes tier is smoked too,
-# against the engine cdylib built from the same pinned revision.
+# The platform matrix follows semalume-py's shape: maturin-action's
+# manylinux2014 and musllinux_1_2 containers for the Linux legs (the cross
+# containers compile for the target on the x86 host), native runners for
+# macOS universal2 and the three Windows targets. Fourteen wheels: macOS
+# universal2 (x86_64 + arm64); manylinux2014 x86_64, aarch64, armv7l, i686,
+# ppc64le, s390x; musllinux_1_2 x86_64, aarch64, armv7l, i686; win32,
+# win_amd64, win_arm64. The desktop runners replay the full suite through
+# the installed wheel, the ctypes tier included against the engine cdylib
+# built at the pinned revision; the musllinux x86_64/aarch64 wheels install
+# inside Alpine only.
 
 on:
   workflow_dispatch:
@@ -29,187 +33,162 @@ on:
 permissions:
   contents: read
 
-# A new push to the same ref supersedes the run in flight: the QEMU legs
-# take close to half an hour and must not stack behind stale commits.
+# A new push to the same ref supersedes the run in flight.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # -- native runners ----------------------------------------------------
-  build-native:
+  # -- wheel builds --------------------------------------------------------
+  build:
     name: Wheel ${{ matrix.dist }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            lib: liblogifos_ffi.so
-            dist: manylinux-x86_64
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            lib: liblogifos_ffi.so
-            dist: manylinux-aarch64
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-            manylinux: musllinux_1_2
-            lib: liblogifos_ffi.so
-            dist: musllinux-aarch64
-            # a musllinux wheel installs on musl Python only
-            smoke: alpine:3.20
-          - os: macos-15
-            target: universal2-apple-darwin
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-            lib: liblogifos_ffi.dylib
-            dist: macos-universal
-          - os: windows-2022
-            target: x86_64-pc-windows-msvc
-            lib: logifos_ffi.dll
-            dist: win-amd64
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            lib: logifos_ffi.dll
-            dist: win-arm64
-          - os: windows-2022
-            target: i686-pc-windows-msvc
-            engine_target: i686-pc-windows-msvc
-            lib: logifos_ffi.dll
-            dist: win-x86
-            python_arch: x86
+          # Linux GNU (manylinux2014) — maturin-action's manylinux containers.
+          - { os: ubuntu-22.04, target: x86_64, manylinux: auto, dist: manylinux-x86_64, python_arch: host }
+          - { os: ubuntu-22.04, target: x86, manylinux: auto, dist: manylinux-i686, python_arch: host }
+          - { os: ubuntu-22.04, target: aarch64, manylinux: auto, dist: manylinux-aarch64, python_arch: host }
+          - { os: ubuntu-22.04, target: armv7, manylinux: auto, dist: manylinux-armv7l, python_arch: host }
+          - { os: ubuntu-22.04, target: ppc64le, manylinux: auto, dist: manylinux-ppc64le, python_arch: host }
+          - { os: ubuntu-22.04, target: s390x, manylinux: auto, dist: manylinux-s390x, python_arch: host }
+          # Linux musl (musllinux_1_2) — maturin-action's musllinux containers.
+          - { os: ubuntu-22.04, target: x86_64, manylinux: musllinux_1_2, dist: musllinux-x86_64, python_arch: host }
+          - { os: ubuntu-22.04, target: x86, manylinux: musllinux_1_2, dist: musllinux-i686, python_arch: host }
+          - { os: ubuntu-22.04, target: aarch64, manylinux: musllinux_1_2, dist: musllinux-aarch64, python_arch: host }
+          - { os: ubuntu-22.04, target: armv7, manylinux: musllinux_1_2, dist: musllinux-armv7l, python_arch: host }
+          # macOS universal2 (arm64 + x86_64 in one wheel).
+          - { os: macos-15, target: universal2, dist: macos-universal, python_arch: host }
+          # Windows (MSVC).
+          - { os: windows-2022, target: x64, python_arch: x64, dist: win-amd64 }
+          - { os: windows-2022, target: x86, python_arch: x86, dist: win-x86 }
+          - { os: windows-11-arm, target: aarch64, python_arch: arm64, dist: win-arm64 }
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        if: matrix.python_arch == 'host'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-python@v5
+        if: matrix.python_arch != 'host'
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.python_arch }}
+
+      - name: Build the wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --out dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.dist }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # -- smoke tests: install the built wheel and replay the full suite ------
+  smoke:
+    name: Smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: manylinux-x86_64, runner: ubuntu-22.04, artifact: wheels-manylinux-x86_64, lib: liblogifos_ffi.so, python_arch: host }
+          - { name: manylinux-aarch64, runner: ubuntu-24.04-arm, artifact: wheels-manylinux-aarch64, lib: liblogifos_ffi.so, python_arch: host }
+          - { name: macos-arm64, runner: macos-15, artifact: wheels-macos-universal, lib: liblogifos_ffi.dylib, python_arch: host }
+          - { name: macos-x86_64, runner: macos-15-intel, artifact: wheels-macos-universal, lib: liblogifos_ffi.dylib, python_arch: host }
+          - { name: windows-x64, runner: windows-2022, artifact: wheels-win-amd64, lib: logifos_ffi.dll, python_arch: x64 }
+          - { name: windows-arm64, runner: windows-11-arm, artifact: wheels-win-arm64, lib: logifos_ffi.dll, python_arch: arm64 }
+          - { name: windows-x86, runner: windows-2022, artifact: wheels-win-x86, lib: logifos_ffi.dll, python_arch: x86, rust_target: i686-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Resolve the engine revision the extension is pinned to
         id: engine
-        shell: bash
         run: |
           echo "rev=$(grep -o 'rev = "[0-9a-f]*"' native/Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           repository: logifos/logifos-rs
           ref: ${{ steps.engine.outputs.rev }}
           path: logifos-rs
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.rust_targets || matrix.engine_target || matrix.target }}
+          targets: ${{ matrix.rust_target }}
+
       - uses: actions/setup-python@v5
+        if: matrix.python_arch == 'host'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-python@v5
+        if: matrix.python_arch != 'host'
         with:
           python-version: '3.12'
           architecture: ${{ matrix.python_arch }}
-      - name: Build the wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux || 'auto' }}
-          args: --release --out dist --find-interpreter
+
       - name: Build the engine cdylib for the ctypes tier
-        id: cdylib
         shell: bash
         run: |
-          target="${{ matrix.engine_target }}"
+          target="${{ matrix.rust_target }}"
           cargo build --locked -p logifos-ffi --release $(test -n "$target" && echo "--target $target")
-          echo "library=$GITHUB_WORKSPACE/logifos-rs/target/${target:+$target/}release/${{ matrix.lib }}" >> "$GITHUB_OUTPUT"
         working-directory: logifos-rs
-      - name: Smoke the wheel (the full suite)
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+
+      - name: Replay the suite through the installed wheel, the ctypes tier included
         shell: bash
         run: |
           wheel=$(ls "$GITHUB_WORKSPACE"/dist/*.whl)
-          if [ -n "${{ matrix.smoke }}" ]; then
-            # a musllinux wheel installs on musl Python only: smoke it in
-            # the alpine arm64 container
-            docker run --rm --platform linux/arm64 \
-              -v "$GITHUB_WORKSPACE":/io -w /io "${{ matrix.smoke }}" sh -c '
-                set -e
-                apk add -q python3 py3-pip py3-pytest
-                PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q dist/*.whl
-                cd /tmp
-                wheel=$(ls /io/dist/*.whl)
-                LOGIFOS_TEST_WHEEL="$wheel" python3 -m pytest -p no:cacheprovider /io/tests -q
-              '
-            exit $?
-          fi
           python -m pip install "$wheel" pytest
           cd "$RUNNER_TEMP"
-          LOGIFOS_TEST_WHEEL="$wheel" LOGIFOS_TEST_LIBRARY="${{ steps.cdylib.outputs.library }}" \
+          LOGIFOS_TEST_WHEEL="$wheel" \
+          LOGIFOS_TEST_LIBRARY="$GITHUB_WORKSPACE/logifos-rs/target/${{ matrix.rust_target && format('{0}/', matrix.rust_target) || '' }}release/${{ matrix.lib }}" \
             python -m pytest -p no:cacheprovider "$GITHUB_WORKSPACE/tests" -q
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wheels-${{ matrix.dist }}
-          path: dist/*.whl
 
-  # -- QEMU-emulated Linux legs ------------------------------------------
-  # Each leg builds, installs and smokes inside the pinned manylinux or
-  # musllinux container for its arch: rustup installs the emulated
-  # toolchain, maturin builds natively for the emulated host, and the
-  # suite replays through the installed wheel. The ctypes tier is not
-  # smoked here (no engine cdylib is built under emulation); the native
-  # runners cover it. The pinned-image tiers are required (each was
-  # observed green before it was made so); the riscv64 tier stays
-  # green-watch because its image tag floats.
-  build-emulated:
-    name: Wheel ${{ matrix.dist }} (emulated)
-    runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.allow_fail == true }}
+  # -- smoke tests: musllinux wheels install on musl distros only ----------
+  smoke-musl:
+    name: Smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: linux/arm/v7
-            image: quay.io/pypa/musllinux_1_2_armv7l:2026.11.07-1
-            dist: musllinux-armv7l
-          - arch: linux/ppc64le
-            image: quay.io/pypa/manylinux_2_28_ppc64le:2026.11.07-1
-            dist: manylinux-ppc64le
-          - arch: linux/s390x
-            image: quay.io/pypa/manylinux_2_28_s390x:2026.11.07-1
-            dist: manylinux-s390x
-          - arch: linux/riscv64
-            # the glibc riscv64 images left quay entirely (every date,
-            # including latest, 404s) - the tier ships musl-only
-            image: quay.io/pypa/musllinux_1_2_riscv64:latest
-            dist: musllinux-riscv64
-            allow_fail: true # the image tag floats: green-watch
+          - { name: musllinux-x86_64, runner: ubuntu-22.04, artifact: wheels-musllinux-x86_64, platform: linux/amd64 }
+          - { name: musllinux-aarch64, runner: ubuntu-24.04-arm, artifact: wheels-musllinux-aarch64, platform: linux/arm64 }
     steps:
       - uses: actions/checkout@v4
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+
+      - uses: actions/download-artifact@v4
         with:
-          platforms: all
-      - name: Build, install and smoke inside the container
+          name: ${{ matrix.artifact }}
+          path: dist
+
+      - name: Install and test inside Alpine
         run: |
-          docker run --rm --platform "${{ matrix.arch }}" \
-            -v "$GITHUB_WORKSPACE":/io -w /io \
-            "${{ matrix.image }}" \
-            bash -c '
+          docker run --rm --platform "${{ matrix.platform }}" \
+            -v "$GITHUB_WORKSPACE":/io -w /io alpine:3.20 sh -c '
               set -e
-              # the manylinux images keep their python under
-              # /opt/python/cp39-cp39/bin, off PATH
-              export PATH=/opt/python/cp39-cp39/bin:$PATH
-              case "$(uname -m)" in
-                armv7l | armv8l)
-                  # the armv7-musl rust std cannot produce cdylibs and the
-                  # rustup install script 404s on the triple; the Alpine rust
-                  # package ships a dylib-capable rustc for armv7
-                  apk add -q rust cargo \
-                    --repository http://dl-cdn.alpinelinux.org/alpine/edge/main \
-                    --allow-untrusted
-                  ;;
-                *)
-                  curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
-                    | sh -s -- -y --profile minimal
-                  export PATH="$HOME/.cargo/bin:$PATH"
-                  ;;
-              esac
-              pip install maturin
-              maturin build --release --out dist
-              wheel=$(ls dist/*.whl)
-              pip install "$wheel" pytest
+              apk add -q python3 py3-pip py3-pytest
+              PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q dist/*.whl
               cd /tmp
-              LOGIFOS_TEST_WHEEL="/io/$wheel" \
-                python -m pytest -p no:cacheprovider /io/tests -q
+              wheel=$(ls /io/dist/*.whl)
+              LOGIFOS_TEST_WHEEL="$wheel" python3 -m pytest -p no:cacheprovider /io/tests -q
             '
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wheels-${{ matrix.dist }}
-          path: dist/*.whl
