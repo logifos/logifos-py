@@ -2,7 +2,7 @@ name: Publish to PyPI
 
 # Trusted publishing (OIDC): requires the owner-side pending-publisher
 # registration on pypi.org: project name `logifos`, owner `logifos`,
-# repository `logifos-python`, workflow `publish.yml`, environment `pypi`.
+# repository `logifos-py`, workflow `publish.yml`, environment `pypi`.
 # No API token.
 #
 # Wheels only, as parsanol-python publishes: an sdist on the index would

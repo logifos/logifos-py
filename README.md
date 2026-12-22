@@ -1,4 +1,4 @@
-# logifos-python
+# logifos-py
 
 `logifos` connects Python to the Logifos engine. The wheel carries a compiled
 PyO3 extension over the engine's transport — the Python counterpart of
