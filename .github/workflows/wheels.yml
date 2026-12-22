@@ -49,7 +49,9 @@ jobs:
         include:
           # Linux GNU (manylinux2014) — maturin-action's manylinux containers.
           - { os: ubuntu-22.04, target: x86_64, manylinux: auto, dist: manylinux-x86_64, python_arch: host }
-          - { os: ubuntu-22.04, target: x86, manylinux: auto, dist: manylinux-i686, python_arch: host }
+          # auto tags the i686 wheel manylinux2010 (its glibc floor is lower
+          # than the other arches); the supported set is manylinux2014.
+          - { os: ubuntu-22.04, target: x86, manylinux: 2_17, dist: manylinux-i686, python_arch: host }
           - { os: ubuntu-22.04, target: aarch64, manylinux: auto, dist: manylinux-aarch64, python_arch: host }
           - { os: ubuntu-22.04, target: armv7, manylinux: auto, dist: manylinux-armv7l, python_arch: host }
           - { os: ubuntu-22.04, target: ppc64le, manylinux: auto, dist: manylinux-ppc64le, python_arch: host }
