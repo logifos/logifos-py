@@ -1,7 +1,7 @@
 name: Wheels
 
 # Builds release wheels for the supported platforms and uploads them as
-# workflow artifacts. PUBLISHING to PyPI is a separate step (publish.yml,
+# workflow artifacts. PUBLISHING to PyPI is a separate step (release.yml,
 # trusted publishing).
 #
 # The wheel is a PyO3 extension: maturin compiles the engine transport
