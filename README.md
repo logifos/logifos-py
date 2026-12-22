@@ -152,6 +152,22 @@ constant name and value inside, refusing typed with the field's path —
 `InvalidRequestError` at `/options/design/math_constants/<name>` for a name it
 does not know. Pass either `config=` or `options["design"]`, never both.
 
+## Wheels
+
+PyPI carries wheels only (no sdist), each with the engine compiled in; one
+wheel per platform serves every Python 3.9 or later (`cp39-abi3`):
+
+* macOS: `universal2` (x86_64 and arm64 in one wheel).
+* Linux manylinux2014: x86_64, aarch64, armv7l, i686, ppc64le, s390x.
+* Linux musllinux_1_2: x86_64, aarch64, armv7l, i686.
+* Windows: win32, win_amd64, win_arm64.
+
+The desktop runners (Linux x86_64 and aarch64, macOS on both arches, Windows
+x64, x86 and arm64) replay the test suite through the installed wheel, the
+ctypes tier included; the musllinux x86_64 and aarch64 wheels install and run
+inside Alpine. The publish workflow asserts all fourteen are staged before the
+upload.
+
 ## Installed-package checks
 
 CI builds the engine cdylib at the revision `native/Cargo.toml` pins and sets
