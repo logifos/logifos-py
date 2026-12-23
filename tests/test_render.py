@@ -59,6 +59,12 @@ def envelope(result):
                        'ok': True, 'result': result}, ensure_ascii=False).encode('utf-8')
 
 
+def refusal(code='RESOURCE_LIMIT', message='limit', path='', stage='contract'):
+    return json.dumps({'abi_version': 1, 'schema_version': 1, 'ok': False,
+                       'error': {'code': code, 'message': message, 'path': path,
+                                 'stage': stage}}).encode('utf-8')
+
+
 def bind(monkeypatch, library):
     monkeypatch.setattr(_runtime.ctypes, 'CDLL', lambda path: library)
     return logifos.NativeContext('selected-library')
@@ -317,3 +323,173 @@ def test_unsupported_alt_text_refusal_is_an_invalid_request(monkeypatch):
     with pytest.raises(logifos.InvalidRequestError) as caught:
         context.render({}, formula_contract=CONTRACT)
     assert (caught.value.code, caught.value.path) == ('UNSUPPORTED_ALT_TEXT', '/options/design/alt_text')
+
+
+PARSED = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+PARSE_FAILURE = {'code': 'INVALID_SOURCE', 'message': 'parse failed', 'path': '/source',
+                 'stage': 'contract'}
+
+
+def test_batch_sends_items_under_one_options_block_and_returns_typed_outcomes(monkeypatch):
+    library = Library(envelope({'items': [
+        {'ok': True, 'result': PARSED},
+        {'ok': False, 'error': PARSE_FAILURE}]}))
+    context = bind(monkeypatch, library)
+    items = [{'op': 'parse', 'format': 'mathml', 'source': '<math/>'},
+             {'op': 'parse', 'format': 'latex', 'source': r'\frac{a}{'}]
+    result = logifos.batch(items, options={'limits': {'batch_items': 4}}, context=context)
+    assert type(result) is logifos.BatchResult
+    first, second = result.items
+    assert first.ok is True and first.error is None
+    assert type(first.result) is logifos.ParsedFormula
+    assert first.result.model == PARSED['model']
+    assert first.result.formula_contract.to_dict() == CONTRACT
+    assert second.ok is False and second.result is None
+    assert type(second.error) is logifos.ErrorDetails
+    assert (second.error.code, second.error.message, second.error.path, second.error.stage) == (
+        'INVALID_SOURCE', 'parse failed', '/source', 'contract')
+    wire = json.loads(library.inputs[0])
+    assert wire['op'] == 'batch' and wire['items'] == items
+    assert wire['options'] == {'limits': {'batch_items': 4}}
+
+
+def test_batch_outcome_carries_an_svg_result(monkeypatch):
+    library = Library(envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}))
+    context = bind(monkeypatch, library)
+    outcome = context.batch([{'op': 'render', 'formula': {}, 'formula_contract': CONTRACT,
+                              'output': 'svg'}]).items[0]
+    assert outcome.ok is True and outcome.error is None
+    assert type(outcome.result) is logifos.SvgResult and outcome.result.svg == '<svg/>'
+
+
+@pytest.mark.parametrize('result', [
+    {},
+    {'items': 'x'},
+    {'items': [{'ok': True}]},
+    {'items': [{'ok': True, 'result': {}}]},
+    {'items': [{'ok': True, 'result': {'model': [], 'formula_contract': CONTRACT}}]},
+    {'items': [{'ok': True, 'result': {'svg': '<svg/>'}, 'error': None}]},
+    {'items': [{'ok': 'yes', 'result': {'svg': '<svg/>'}}]},
+    {'items': [{'ok': False}]},
+    {'items': [{'ok': False, 'error': {'code': 'INVALID_SOURCE'}}]},
+    {'items': [{'ok': False, 'error': {**PARSE_FAILURE, 'path': None}}]},
+])
+def test_batch_refuses_malformed_results(monkeypatch, result):
+    context = bind(monkeypatch, Library(envelope(result)))
+    with pytest.raises(logifos.ProtocolError, match='malformed'):
+        context.batch([{'op': 'parse', 'format': 'mathml', 'source': '<math/>'}])
+
+
+def test_render_many_runs_a_batch_parse_then_a_batch_render_and_keeps_source_order(monkeypatch):
+    parse_items = [
+        {'ok': True, 'result': {'model': {'class': 'Math::Formula', 'index': 0},
+                                'formula_contract': CONTRACT}},
+        {'ok': False, 'error': PARSE_FAILURE},
+        {'ok': True, 'result': {'model': {'class': 'Math::Formula', 'index': 2},
+                                'formula_contract': CONTRACT}},
+    ]
+    render_items = [
+        {'ok': True, 'result': {'svg': '<svg data-i="0"/>'}},
+        {'ok': True, 'result': {'svg': '<svg data-i="2"/>'}},
+    ]
+    library = Library([envelope({'items': parse_items}), envelope({'items': render_items})])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    outcomes = logifos.render_many(
+        ['<math><mi>a</mi></math>', '<math>', '<math><mi>b</mi></math>'],
+        fonts=fonts, options={'color': '#000000', 'limits': {'batch_items': 16}},
+        context=context)
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['op'] == 'batch' and first['options'] == {'limits': {'batch_items': 16}}
+    assert first['items'] == [
+        {'op': 'parse', 'format': 'mathml', 'source': '<math><mi>a</mi></math>'},
+        {'op': 'parse', 'format': 'mathml', 'source': '<math>'},
+        {'op': 'parse', 'format': 'mathml', 'source': '<math><mi>b</mi></math>'}]
+    assert second['op'] == 'batch' and second['options']['color'] == '#000000'
+    assert second['options']['fonts'] == fonts
+    assert second['options']['fallback_order'] == ['main']
+    assert second['items'] == [
+        {'op': 'render', 'formula': {'class': 'Math::Formula', 'index': 0},
+         'formula_contract': CONTRACT, 'output': 'svg'},
+        {'op': 'render', 'formula': {'class': 'Math::Formula', 'index': 2},
+         'formula_contract': CONTRACT, 'output': 'svg'}]
+    assert [outcome.ok for outcome in outcomes] == [True, False, True]
+    assert outcomes[0].result.svg == '<svg data-i="0"/>'
+    assert outcomes[1].result is None and outcomes[1].error.code == 'INVALID_SOURCE'
+    assert outcomes[2].result.svg == '<svg data-i="2"/>'
+
+
+def test_render_many_sends_the_requested_format_and_output(monkeypatch):
+    library = Library([
+        envelope({'items': [{'ok': True, 'result': PARSED}]}),
+        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+    ])
+    context = bind(monkeypatch, library)
+    outcomes = context.render_many(['x + 1'], fonts=[logifos.font_resource('main', b'\x00')],
+                                   fmt='svg', format='latex')
+    assert outcomes[0].ok is True
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['items'][0] == {'op': 'parse', 'format': 'latex', 'source': 'x + 1'}
+    assert second['items'][0]['output'] == 'svg'
+
+
+def test_render_many_falls_back_per_source_when_a_chunk_refuses_a_resource_limit(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula'}, 'formula_contract': CONTRACT}
+    library = Library([
+        refusal(),
+        envelope({'items': [{'ok': True, 'result': parsed}]}),
+        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+        envelope({'items': [{'ok': False, 'error': PARSE_FAILURE}]}),
+        envelope({'items': [{'ok': True, 'result': parsed}]}),
+        envelope({'items': [{'ok': True, 'result': {'svg': '<svg data-i="b"/>'}}]}),
+    ])
+    context = bind(monkeypatch, library)
+    outcomes = context.render_many(
+        ['<math><mi>a</mi></math>', '<math>', '<math><mi>b</mi></math>'],
+        fonts=[logifos.font_resource('main', b'\x00')])
+    assert [outcome.ok for outcome in outcomes] == [True, False, True]
+    assert outcomes[0].result.svg == '<svg/>'
+    assert outcomes[1].error.code == 'INVALID_SOURCE'
+    assert outcomes[2].result.svg == '<svg data-i="b"/>'
+    requests = [json.loads(payload) for payload in library.inputs]
+    assert [len(request['items']) for request in requests] == [3, 1, 1, 1, 1, 1]
+
+
+def test_render_many_turns_a_single_source_refusal_into_a_failed_outcome(monkeypatch):
+    library = Library([
+        refusal(),
+        refusal(code='RESOURCE_LIMIT', message='too large'),
+    ])
+    context = bind(monkeypatch, library)
+    outcomes = context.render_many(['<math/>'], fonts=[logifos.font_resource('main', b'\x00')])
+    assert len(outcomes) == 1 and outcomes[0].ok is False and outcomes[0].result is None
+    assert (outcomes[0].error.code, outcomes[0].error.message) == ('RESOURCE_LIMIT', 'too large')
+
+
+def test_render_many_chunks_sources_at_page_size(monkeypatch):
+    sources = ['<math/>'] * 65
+    library = Library([
+        envelope({'items': [{'ok': True, 'result': PARSED}] * 64}),
+        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}] * 64}),
+        envelope({'items': [{'ok': True, 'result': PARSED}]}),
+        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+    ])
+    context = bind(monkeypatch, library)
+    outcomes = context.render_many(sources, fonts=[logifos.font_resource('main', b'\x00')])
+    assert len(outcomes) == 65 and all(outcome.ok for outcome in outcomes)
+    requests = [json.loads(payload) for payload in library.inputs]
+    assert [len(request['items']) for request in requests] == [64, 64, 1, 1]
+    assert context.render_many([], fonts=[]) == []
+
+
+def test_batch_results_parse_the_wire_shapes():
+    result = logifos.BatchResult.from_result({'items': [
+        {'ok': True, 'result': {'svg': '<svg/>'}},
+        {'ok': False, 'error': PARSE_FAILURE}]})
+    assert [outcome.ok for outcome in result.items] == [True, False]
+    assert type(result.items[0].result) is logifos.SvgResult
+    assert result.items[1].error == logifos.ErrorDetails(**PARSE_FAILURE)
+    with pytest.raises(logifos.ProtocolError, match='batch result'):
+        logifos.BatchResult.from_result({'items': None})
+    with pytest.raises(logifos.ProtocolError, match='error details'):
+        logifos.ErrorDetails.from_result({'code': 'X'})

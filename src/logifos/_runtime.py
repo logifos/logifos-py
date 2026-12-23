@@ -8,12 +8,14 @@ import json
 import os
 
 from .config import resolve_config
-from .results import Capabilities, ContractIdentity, ParsedFormula, SvgResult
+from .results import (BatchOutcome, BatchResult, Capabilities, ContractIdentity,
+                      ErrorDetails, ParsedFormula, SvgResult)
 
 
 _ABI_VERSION = 1
 _SCHEMA_VERSION = 1
 _REQUIRED_FEATURES = 1 | 2  # Buffer-v1 and JSON-v1.
+_RENDER_MANY_CHUNK = 64  # page-sized batches that stay inside the response ceiling
 
 # The compiled tier: the wheel's PyO3 extension over the engine transport.
 # The ctypes tier below serves an external cdylib when the extension is
@@ -311,6 +313,76 @@ class NativeContext:
         parsed = self.parse_latex(source)
         return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
                            options=self._render_options(options, config, fonts))
+
+    def batch(self, items, *, options=None) -> BatchResult:
+        """Run parse and render items under one shared options block.
+
+        Each item answers with its typed result or its typed refusal, in
+        request order; a refused item never stops the others.
+        """
+        request = {"abi_version": 1, "schema_version": 1, "op": "batch",
+                   "items": list(items)}
+        if options is not None:
+            request["options"] = options
+        return BatchResult.from_result(self.request(request))
+
+    def render_many(self, sources, *, fonts, fmt="svg", options=None, config=None,
+                    format="mathml"):
+        """Parse and render many sources in page-sized batches, in source order.
+
+        A batch parse (limits only: parse reads no fonts) then a batch render
+        under the shared options and font set. Each outcome carries the
+        rendered SVG or the typed refusal of its source; a refused source
+        never stops the others. A chunk refused a resource limit is retried
+        per source.
+        """
+        sources = list(sources)
+        outcomes = []
+        for start in range(0, len(sources), _RENDER_MANY_CHUNK):
+            chunk = sources[start:start + _RENDER_MANY_CHUNK]
+            try:
+                parsed = self._render_chunk(chunk, fonts, fmt, options, config, format)
+            except ResourceLimitError:
+                parsed = []
+                for source in chunk:
+                    try:
+                        parsed.extend(self._render_chunk(
+                            [source], fonts, fmt, options, config, format))
+                    except EngineError as error:
+                        parsed.append(BatchOutcome(
+                            ok=False, result=None,
+                            error=ErrorDetails(code=error.code, message=error.message,
+                                               path=error.path, stage=error.stage)))
+            outcomes.extend(parsed)
+        return outcomes
+
+    def _render_chunk(self, sources, fonts, fmt, options, config, format):
+        outcomes = [None] * len(sources)
+        # The parse half reads only the limits: fonts and the render options
+        # would pay their validation on both halves.
+        parse_options = ({"limits": options["limits"]}
+                         if isinstance(options, dict) and "limits" in options else None)
+        parsed = self.batch(
+            [{"op": "parse", "format": format, "source": source} for source in sources],
+            options=parse_options)
+        render_indexes, render_items = [], []
+        for index, outcome in enumerate(parsed.items):
+            if not outcome.ok:
+                outcomes[index] = outcome
+                continue
+            if not isinstance(outcome.result, ParsedFormula):
+                raise ProtocolError("a parse item did not return a formula")
+            render_indexes.append(index)
+            render_items.append({
+                "op": "render", "formula": outcome.result.model,
+                "formula_contract": outcome.result.formula_contract.to_dict(),
+                "output": fmt})
+        if render_items:
+            rendered = self.batch(render_items,
+                                  options=self._render_options(options, config, fonts))
+            for index, outcome in zip(render_indexes, rendered.items):
+                outcomes[index] = outcome
+        return outcomes
 
     @staticmethod
     def _render_options(options, config, fonts):

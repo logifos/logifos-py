@@ -1,16 +1,17 @@
 """Typed results of the Logifos runtime operations.
 
 Every operation returns an immutable result object with named attributes —
-:class:`Capabilities`, :class:`ParsedFormula` or :class:`SvgResult`, with
-:class:`ContractIdentity` and :class:`Limits` nested inside — instead of a
-raw wire dictionary. A result that does not match the wire contract raises
-``ProtocolError``.
+:class:`Capabilities`, :class:`ParsedFormula`, :class:`SvgResult` or
+:class:`BatchResult` (with :class:`BatchOutcome` and :class:`ErrorDetails`
+per item), with :class:`ContractIdentity` and :class:`Limits` nested inside —
+instead of a raw wire dictionary. A result that does not match the wire
+contract raises ``ProtocolError``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union
 
 
 def _malformed(message):
@@ -142,3 +143,60 @@ class SvgResult:
 
     def __bytes__(self):
         return self.svg.encode("utf-8")
+
+
+@dataclass(frozen=True)
+class ErrorDetails:
+    """One batch item's typed refusal: code, message, JSON path and stage."""
+
+    code: str
+    message: str
+    path: str
+    stage: str
+
+    @classmethod
+    def from_result(cls, result):
+        """Read a refusal from a wire item, refusing any other shape."""
+        if (not isinstance(result, dict) or set(result) != set(cls.__dataclass_fields__)
+                or any(not isinstance(value, str) for value in result.values())):
+            raise _malformed("the error details are malformed")
+        return cls(**result)
+
+
+@dataclass(frozen=True)
+class BatchOutcome:
+    """One batch item's outcome: its typed result, or its typed refusal."""
+
+    ok: bool
+    result: Optional[Union[ParsedFormula, SvgResult]]
+    error: Optional[ErrorDetails]
+
+    @classmethod
+    def from_result(cls, result):
+        """Read an outcome from a wire item, refusing any other shape."""
+        if not isinstance(result, dict) or "ok" not in result:
+            raise _malformed("the batch outcome is malformed")
+        if result["ok"] is True and set(result) == {"ok", "result"} and isinstance(result["result"], dict):
+            value = result["result"]
+            if set(value) == {"svg"}:
+                return cls(ok=True, result=SvgResult.from_result(value), error=None)
+            if set(value) == {"model", "formula_contract"}:
+                return cls(ok=True, result=ParsedFormula.from_result(value), error=None)
+        elif result["ok"] is False and set(result) == {"ok", "error"}:
+            return cls(ok=False, result=None, error=ErrorDetails.from_result(result["error"]))
+        raise _malformed("the batch outcome is malformed")
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    """One outcome per batch item, in request order."""
+
+    items: tuple
+
+    @classmethod
+    def from_result(cls, result):
+        """Read the batch result from a wire result, refusing any other shape."""
+        if (not isinstance(result, dict) or set(result) != {"items"}
+                or not isinstance(result["items"], list)):
+            raise _malformed("the batch result is malformed")
+        return cls(items=tuple(BatchOutcome.from_result(item) for item in result["items"]))
