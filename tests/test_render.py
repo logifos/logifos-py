@@ -306,3 +306,14 @@ def test_bytes_context_and_path_are_mutually_exclusive(monkeypatch):
     context = bind(monkeypatch, Library())
     with pytest.raises(ValueError, match='context or library_path'):
         logifos.render({}, context=context, library_path='other')
+
+
+def test_unsupported_alt_text_refusal_is_an_invalid_request(monkeypatch):
+    refusal = json.dumps({
+        'abi_version': 1, 'schema_version': 1, 'ok': False,
+        'error': {'code': 'UNSUPPORTED_ALT_TEXT', 'message': 'speech narration is empty',
+                  'path': '/options/design/alt_text', 'stage': 'contract'}}).encode()
+    context = bind(monkeypatch, Library(refusal))
+    with pytest.raises(logifos.InvalidRequestError) as caught:
+        context.render({}, formula_contract=CONTRACT)
+    assert (caught.value.code, caught.value.path) == ('UNSUPPORTED_ALT_TEXT', '/options/design/alt_text')

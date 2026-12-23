@@ -86,7 +86,7 @@ _ERROR_TYPES = {
     **dict.fromkeys(("INVALID_UTF8", "INVALID_JSON", "INVALID_REQUEST",
                      "UNSUPPORTED_ABI", "UNSUPPORTED_SCHEMA", "UNKNOWN_OPTION",
                      "INVALID_SOURCE", "TRANSFORM_FAILED", "WIRE_FAILED",
-                     "INVALID_FORMULA"),
+                     "INVALID_FORMULA", "UNSUPPORTED_ALT_TEXT"),
                     InvalidRequestError),
     **dict.fromkeys(("INVALID_FONT", "FONT_HASH_MISMATCH", "MISSING_FONT",
                      "MISSING_GLYPH", "MISSING_METRICS"),
