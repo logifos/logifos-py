@@ -17,7 +17,7 @@ jobs:
         os: [ubuntu-22.04, macos-15]
         python: ['3.9', '3.12']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve the engine revision the extension is pinned to
         id: engine
         shell: bash
@@ -26,13 +26,13 @@ jobs:
       # The ctypes tier's external library: the engine cdylib at the exact
       # revision the compiled tier is pinned to, so both tiers are exercised
       # against one engine.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: logifos/logifos-rs
           ref: ${{ steps.engine.outputs.rev }}
           path: logifos-rs
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Build the engine cdylib at the pinned revision
