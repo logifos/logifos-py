@@ -16,7 +16,8 @@ from ._runtime import (
     font_resource,
 )
 from .config import ConfigError, load_config, resolve_config, validate_config
-from .results import Capabilities, ContractIdentity, Limits, ParsedFormula, SvgResult
+from .results import (BatchOutcome, BatchResult, Capabilities, ContractIdentity,
+                      ErrorDetails, Limits, ParsedFormula, SvgResult)
 
 
 def _context(context, library_path):
@@ -79,4 +80,25 @@ def render_latex(source, *, fonts, fmt="svg", options=None, config=None,
     """
     return _context(context, library_path).render_latex(
         source, fonts=fonts, fmt=fmt, options=options, config=config
+    )
+
+
+def batch(items, *, options=None, context=None, library_path=None) -> BatchResult:
+    """Run parse and render items under one shared options block.
+
+    Each item answers with its typed result or its typed refusal, in request
+    order.
+    """
+    return _context(context, library_path).batch(items, options=options)
+
+
+def render_many(sources, *, fonts, fmt="svg", options=None, config=None,
+                format="mathml", context=None, library_path=None):
+    """Parse and render many sources in page-sized batches, in source order.
+
+    Returns one BatchOutcome per source: the rendered SVG or the typed
+    refusal of that source. fonts and config are those of render_mathml.
+    """
+    return _context(context, library_path).render_many(
+        sources, fonts=fonts, fmt=fmt, options=options, config=config, format=format
     )

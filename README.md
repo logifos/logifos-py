@@ -54,11 +54,15 @@ Each operation returns a typed result object whose attributes are read by name
   `syntax_contract` and `limits` (a `logifos.Limits` with one attribute per
   limit: `request_bytes`, `json_depth`, `source_bytes`, `tree_nodes`,
   `tree_depth`, `font_count`, `font_bytes`, `total_font_bytes`,
-  `response_bytes`, `glyphs`).
+  `response_bytes`, `glyphs`, `batch_items`).
 * `logifos.ParsedFormula` — `model` (the Formula wire model) and
   `formula_contract`.
 * `logifos.SvgResult` — `svg` (the document; `bytes(result)` encodes it as
   UTF-8).
+* `logifos.BatchResult` — `items`, a tuple of `logifos.BatchOutcome` in
+  request order; each outcome carries `ok`, `result` (a `ParsedFormula` or
+  `SvgResult`) and `error` (a `logifos.ErrorDetails`: `code`, `message`,
+  `path`, `stage`).
 
 `logifos.negotiate(...)` and `engine.negotiate(...)` return `Capabilities`.
 `logifos.parse(source, ...)` and `engine.parse(source, options=None)` parse a
@@ -73,8 +77,16 @@ fonts' ids. `logifos.parse_latex(source, ...)` / `engine.parse_latex(source)`
 parse LaTeX through plurimath's conversion boundary into the same Formula
 model, and `logifos.render_latex(source, fonts=..., ...)` /
 `engine.render_latex(...)` render the LaTeX source end to end under the
-contract its parse returned. A result that does not match the wire shape
-raises `ProtocolError`.
+contract its parse returned. `logifos.batch(items, options=..., ...)` /
+`engine.batch(items, options=None)` run parse and render items under one
+shared options block and return a `BatchResult` whose `items` hold one
+`BatchOutcome` per request item, in order; a refused item never stops the
+others. `logifos.render_many(sources, fonts=..., ...)` /
+`engine.render_many(sources, fonts=..., fmt="svg", options=None, config=None,
+format="mathml")` parse and render many sources in chunks of 64, in source
+order, each outcome the rendered SVG or that source's refusal; a chunk refused
+a resource limit is retried per source. A result that does not match the wire
+shape raises `ProtocolError`.
 
 The render forwards the caller's model and immutable external contract
 descriptor to the engine's layout and SVG emitter. The model and contract come
@@ -106,8 +118,10 @@ Other native refusals map to `InvalidRequestError`, `ResourceLimitError`,
 responses raise `ProtocolError`. The package carries the `py.typed` marker and
 its public functions are annotated for type checkers.
 
-The module functions `logifos.negotiate`, `logifos.parse`, `logifos.render` and
-`logifos.render_mathml` accept either `context=engine` or `library_path=...`.
+The module functions `logifos.negotiate`, `logifos.parse`, `logifos.parse_latex`,
+`logifos.render`, `logifos.render_mathml`, `logifos.render_latex`,
+`logifos.batch` and `logifos.render_many` accept either `context=engine` or
+`library_path=...`.
 Without either they construct a context using the selection rules above. There
 is no mutable process-wide context.
 
