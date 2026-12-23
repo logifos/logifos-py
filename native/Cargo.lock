@@ -223,6 +223,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "flate2"
+version = "1.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+dependencies = [
+ "zlib-rs",
+]
+
+[[package]]
 name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -239,13 +248,15 @@ dependencies = [
 
 [[package]]
 name = "fontisan"
-version = "0.0.0"
-source = "git+https://github.com/fontist/fontisan-rs?rev=bec16924d015afa6836408cc0d984128dd53530d#bec16924d015afa6836408cc0d984128dd53530d"
+version = "0.1.0"
+source = "git+https://github.com/fontist/fontisan-rs?rev=47a355fb2f5df43b5b586eebeba22441e2be7616#47a355fb2f5df43b5b586eebeba22441e2be7616"
 dependencies = [
  "brotli",
  "brotli-decompressor",
+ "flate2",
  "miniz_oxide",
  "read-fonts",
+ "regex",
  "sha2 0.10.8",
 ]
 
@@ -356,7 +367,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "logifos"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "base64",
  "logifos-json",
@@ -364,6 +375,7 @@ dependencies = [
  "logifos-model",
  "logifos-svg",
  "plurimath-facade",
+ "serde",
  "serde_json",
  "sha2 0.10.8",
 ]
@@ -371,7 +383,7 @@ dependencies = [
 [[package]]
 name = "logifos-ffi"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "logifos",
  "pyo3",
@@ -380,7 +392,7 @@ dependencies = [
 [[package]]
 name = "logifos-json"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "serde",
  "serde_json",
@@ -389,7 +401,7 @@ dependencies = [
 [[package]]
 name = "logifos-layout"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -399,7 +411,7 @@ dependencies = [
 [[package]]
 name = "logifos-model"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -416,7 +428,7 @@ dependencies = [
 [[package]]
 name = "logifos-svg"
 version = "0.1.1"
-source = "git+https://github.com/logifos/logifos-rs?rev=c985981597f980ef529be7d3b9d8af96fd111b34#c985981597f980ef529be7d3b9d8af96fd111b34"
+source = "git+https://github.com/logifos/logifos-rs?rev=26817cd279d0482ab22d0b770c5d3b51e30671da#26817cd279d0482ab22d0b770c5d3b51e30671da"
 dependencies = [
  "logifos-layout",
 ]
@@ -1041,3 +1053,9 @@ dependencies = [
  "syn 3.0.10",
  "synstructure",
 ]
+
+[[package]]
+name = "zlib-rs"
+version = "0.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
