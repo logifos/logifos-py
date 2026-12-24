@@ -41,7 +41,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: wheels-*
           path: dist
@@ -84,19 +84,19 @@ jobs:
           - os: windows-2022
             lib: logifos_ffi.dll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve the engine revision the extension is pinned to
         id: engine
         shell: bash
         run: |
           echo "rev=$(grep -o 'rev = "[0-9a-f]*"' native/Cargo.toml | head -1 | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: logifos/logifos-rs
           ref: ${{ steps.engine.outputs.rev }}
           path: logifos-rs
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Build the engine cdylib at the pinned revision
@@ -172,18 +172,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve the version tag
         id: version
         run: |
           version=$(grep -m1 '^version = ' pyproject.toml | sed 's/.*"\(.*\)"/\1/')
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: wheels-*
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
