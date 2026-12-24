@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # The engine transport with its PyO3 bindings, pinned to the engine revision.
-logifos-ffi = { git = "https://github.com/logifos/logifos-rs", rev = "26817cd279d0482ab22d0b770c5d3b51e30671da", features = [
+logifos-ffi = { git = "https://github.com/logifos/logifos-rs", rev = "7494e2634c178893b8356aea5b9df253db7ab09c", features = [
     "python-extension",
 ] }
 pyo3 = { version = "0.29", features = ["extension-module", "abi3-py39"] }
