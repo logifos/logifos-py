@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-15]
-        python: ['3.9', '3.12']
+        # 3.15 is the newest stable interpreter (parsanol-python#158).
+        python: ['3.9', '3.12', '3.15']
     steps:
       - uses: actions/checkout@v7
       - name: Resolve the engine revision the extension is pinned to
