@@ -62,7 +62,9 @@ Each operation returns a typed result object whose attributes are read by name
   document: `svg_sha256` (the document's UTF-8 bytes), `engine_version`,
   `fonts` (the `logifos.ReceiptFont` faces the layout drew on, in
   `fallback_order`, each with `id`, `sha256` and `face_index`) and the
-  `formula_contract` identity; `receipt.to_dict()` is the wire mapping.
+  `formula_contract` identity; `receipt.to_dict()` is the wire mapping, and
+  `receipt.verify(svg)` returns `True` when the SHA-256 of the document's
+  UTF-8 bytes equals `svg_sha256` (no engine call).
 * `logifos.BatchResult` — `items`, a tuple of `logifos.BatchOutcome` in
   request order; each outcome carries `ok`, `result` (a `ParsedFormula` or
   `SvgResult`) and `error` (a `logifos.ErrorDetails`: `code`, `message`,

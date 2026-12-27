@@ -96,6 +96,8 @@ def test_render_receipt_names_the_document_engine_faces_and_contract(native, par
     assert receipt.fonts == (logifos.ReceiptFont('alt', hashlib.sha256(data).hexdigest(), 0),
                              logifos.ReceiptFont('audit', hashlib.sha256(data).hexdigest(), 0))
     assert receipt.formula_contract == parsed.formula_contract
+    assert receipt.verify(result.svg) is True
+    assert receipt.verify(result.svg.replace('<svg', '<svg ', 1)) is False
 
 
 def test_render_outcomes_carry_the_receipt(native, font_path):

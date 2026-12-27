@@ -185,6 +185,9 @@ def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     assert result.receipt.fonts == (logifos.ReceiptFont('stix', 'ab' * 32, 0),)
     assert result.receipt.formula_contract == logifos.ContractIdentity(**CONTRACT)
     assert result.receipt.to_dict() == receipt(svg)
+    assert result.receipt.verify(svg) is True
+    assert result.receipt.verify(svg + ' ') is False
+    assert result.receipt.verify('') is False
     wire = json.loads(library.inputs[0])
     assert wire['formula'] == formula and wire['options'] == options
     assert '𝛽'.encode('utf-8') in library.inputs[0]
