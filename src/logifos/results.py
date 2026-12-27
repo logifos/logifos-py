@@ -10,6 +10,7 @@ contract raises ``ProtocolError``.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Optional, Union
 
@@ -175,6 +176,11 @@ class Receipt:
                 "fonts": [{"id": font.id, "sha256": font.sha256, "face_index": font.face_index}
                           for font in self.fonts],
                 "formula_contract": self.formula_contract.to_dict()}
+
+    def verify(self, svg):
+        """Whether the receipt names this document: the SHA-256 of the SVG's
+        UTF-8 bytes equals ``svg_sha256`` (rs#267, #61); no engine call."""
+        return hashlib.sha256(svg.encode("utf-8")).hexdigest() == self.svg_sha256
 
 
 @dataclass(frozen=True)
