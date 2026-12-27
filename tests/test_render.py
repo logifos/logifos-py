@@ -1,6 +1,7 @@
 """Focused checks of the Python binding using fixed ABI responses."""
 
 import ctypes
+import hashlib
 import json
 import os
 
@@ -57,6 +58,21 @@ class Library:
 def envelope(result):
     return json.dumps({'abi_version': 1, 'schema_version': 1,
                        'ok': True, 'result': result}, ensure_ascii=False).encode('utf-8')
+
+
+CONTRACT = {'origin': 'https://example.invalid/formula', 'revision': 'a' * 40,
+            'schema_path': 'formula.json', 'sha256': 'b' * 64}
+
+
+def receipt(svg):
+    return {'svg_sha256': hashlib.sha256(svg.encode('utf-8')).hexdigest(),
+            'engine_version': '0.1.2',
+            'fonts': [{'id': 'stix', 'sha256': 'ab' * 32, 'face_index': 0}],
+            'formula_contract': CONTRACT}
+
+
+def rendered(svg):
+    return {'svg': svg, 'receipt': receipt(svg)}
 
 
 def refusal(code='RESOURCE_LIMIT', message='limit', path='', stage='contract'):
@@ -153,7 +169,7 @@ def test_refusal_malformed_response_is_freed(monkeypatch, response):
 def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
     # Fixed text exercises encoding only; it is not an engine render baseline.
     svg = '<svg xmlns="http://www.w3.org/2000/svg"><title>α\x00𝛽</title></svg>'
-    library = Library(envelope({'svg': svg}))
+    library = Library(envelope(rendered(svg)))
     context = bind(monkeypatch, library)
     formula = {'opaque': 'αe\u0301𝛽'}
     options = {'color': '#123456', 'fonts': [logifos.font_resource('math', b'\x00\xff')],
@@ -163,6 +179,12 @@ def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
                             options=options)
     assert type(result) is logifos.SvgResult
     assert result.svg == svg and bytes(result) == svg.encode('utf-8')
+    assert type(result.receipt) is logifos.Receipt
+    assert result.receipt.svg_sha256 == hashlib.sha256(svg.encode('utf-8')).hexdigest()
+    assert result.receipt.engine_version == '0.1.2'
+    assert result.receipt.fonts == (logifos.ReceiptFont('stix', 'ab' * 32, 0),)
+    assert result.receipt.formula_contract == logifos.ContractIdentity(**CONTRACT)
+    assert result.receipt.to_dict() == receipt(svg)
     wire = json.loads(library.inputs[0])
     assert wire['formula'] == formula and wire['options'] == options
     assert '𝛽'.encode('utf-8') in library.inputs[0]
@@ -171,16 +193,39 @@ def test_bytes_unicode_svg_adapter_and_unchanged_options(monkeypatch):
 
 
 @pytest.mark.parametrize('result', [{'kind': 'svg', 'media_type': 'image/svg+xml',
-                                    'encoding': 'utf-8', 'svg': '<svg/>'},
-                                   {'svg': 1}, {'svg': '<svg/>', 'metrics': {}}, {}])
+                                    'encoding': 'utf-8', **rendered('<svg/>')},
+                                   {'svg': 1, 'receipt': receipt('<svg/>')},
+                                   {**rendered('<svg/>'), 'metrics': {}}, {}, {'svg': '<svg/>'}])
 def test_render_refuses_a_malformed_svg_result(monkeypatch, result):
     context = bind(monkeypatch, Library(envelope(result)))
     with pytest.raises(logifos.ProtocolError, match='render result'):
         logifos.render({}, context=context, formula_contract={'opaque': True})
 
 
-CONTRACT = {'origin': 'https://example.invalid/formula', 'revision': 'a' * 40,
-            'schema_path': 'formula.json', 'sha256': 'b' * 64}
+@pytest.mark.parametrize('bad', [{key: value for key, value in receipt('<svg/>').items()
+                                 if key != 'svg_sha256'},
+                                {**receipt('<svg/>'), 'engine_version': 1},
+                                {**receipt('<svg/>'), 'fonts': 'stix'},
+                                {**receipt('<svg/>'), 'extra': 1}])
+def test_render_refuses_a_malformed_receipt(monkeypatch, bad):
+    context = bind(monkeypatch, Library(envelope({'svg': '<svg/>', 'receipt': bad})))
+    with pytest.raises(logifos.ProtocolError, match='render receipt'):
+        logifos.render({}, context=context, formula_contract={'opaque': True})
+
+
+@pytest.mark.parametrize('font', [{'id': 'stix'},
+                                  {'id': 'stix', 'sha256': 'ab' * 32, 'face_index': '0'},
+                                  {'id': 'stix', 'sha256': 'ab' * 32, 'face_index': 0, 'extra': 1}])
+def test_render_refuses_a_malformed_receipt_font(monkeypatch, font):
+    context = bind(monkeypatch, Library(envelope(rendered_font(font))))
+    with pytest.raises(logifos.ProtocolError, match='receipt font'):
+        logifos.render({}, context=context, formula_contract={'opaque': True})
+
+
+def rendered_font(font):
+    return {'svg': '<svg/>', 'receipt': {**receipt('<svg/>'), 'fonts': [font]}}
+
+
 LIMITS = {'request_bytes': 8388608, 'json_depth': 32, 'source_bytes': 65536,
           'tree_nodes': 100000, 'tree_depth': 128, 'font_count': 16,
           'font_bytes': 4194304, 'total_font_bytes': 4194304,
@@ -232,7 +277,7 @@ def test_parse_sends_the_mathml_and_returns_the_typed_model(monkeypatch):
 
 def test_render_mathml_parses_and_renders_under_the_parsed_contract(monkeypatch):
     parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
-    library = Library([envelope(parsed), envelope({'svg': '<svg/>'})])
+    library = Library([envelope(parsed), envelope(rendered('<svg/>'))])
     context = bind(monkeypatch, library)
     fonts = [logifos.font_resource('main', b'\x00\xff')]
     result = logifos.render_mathml('<math><mi>x</mi></math>', fonts=fonts, context=context)
@@ -260,7 +305,7 @@ def test_parse_latex_sends_the_latex_format_and_returns_the_typed_model(monkeypa
 
 def test_render_latex_parses_and_renders_under_the_parsed_contract(monkeypatch):
     parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
-    library = Library([envelope(parsed), envelope({'svg': '<svg/>'})])
+    library = Library([envelope(parsed), envelope(rendered('<svg/>'))])
     context = bind(monkeypatch, library)
     fonts = [logifos.font_resource('main', b'\x00\xff')]
     result = logifos.render_latex('x + 1', fonts=fonts, context=context)
@@ -275,7 +320,7 @@ def test_render_latex_parses_and_renders_under_the_parsed_contract(monkeypatch):
 
 
 def test_render_accepts_a_typed_contract_identity(monkeypatch):
-    library = Library(envelope({'svg': '<svg/>'}))
+    library = Library(envelope(rendered('<svg/>')))
     context = bind(monkeypatch, library)
     identity = logifos.ContractIdentity(**CONTRACT)
     result = context.render({}, formula_contract=identity)
@@ -354,12 +399,13 @@ def test_batch_sends_items_under_one_options_block_and_returns_typed_outcomes(mo
 
 
 def test_batch_outcome_carries_an_svg_result(monkeypatch):
-    library = Library(envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}))
+    library = Library(envelope({'items': [{'ok': True, 'result': rendered('<svg/>')}]}))
     context = bind(monkeypatch, library)
     outcome = context.batch([{'op': 'render', 'formula': {}, 'formula_contract': CONTRACT,
                               'output': 'svg'}]).items[0]
     assert outcome.ok is True and outcome.error is None
     assert type(outcome.result) is logifos.SvgResult and outcome.result.svg == '<svg/>'
+    assert outcome.result.receipt == logifos.Receipt.from_result(receipt('<svg/>'))
 
 
 @pytest.mark.parametrize('result', [
@@ -368,8 +414,8 @@ def test_batch_outcome_carries_an_svg_result(monkeypatch):
     {'items': [{'ok': True}]},
     {'items': [{'ok': True, 'result': {}}]},
     {'items': [{'ok': True, 'result': {'model': [], 'formula_contract': CONTRACT}}]},
-    {'items': [{'ok': True, 'result': {'svg': '<svg/>'}, 'error': None}]},
-    {'items': [{'ok': 'yes', 'result': {'svg': '<svg/>'}}]},
+    {'items': [{'ok': True, 'result': rendered('<svg/>'), 'error': None}]},
+    {'items': [{'ok': 'yes', 'result': rendered('<svg/>')}]},
     {'items': [{'ok': False}]},
     {'items': [{'ok': False, 'error': {'code': 'INVALID_SOURCE'}}]},
     {'items': [{'ok': False, 'error': {**PARSE_FAILURE, 'path': None}}]},
@@ -389,8 +435,8 @@ def test_render_many_runs_a_batch_parse_then_a_batch_render_and_keeps_source_ord
                                 'formula_contract': CONTRACT}},
     ]
     render_items = [
-        {'ok': True, 'result': {'svg': '<svg data-i="0"/>'}},
-        {'ok': True, 'result': {'svg': '<svg data-i="2"/>'}},
+        {'ok': True, 'result': rendered('<svg data-i="0"/>')},
+        {'ok': True, 'result': rendered('<svg data-i="2"/>')},
     ]
     library = Library([envelope({'items': parse_items}), envelope({'items': render_items})])
     context = bind(monkeypatch, library)
@@ -422,7 +468,7 @@ def test_render_many_runs_a_batch_parse_then_a_batch_render_and_keeps_source_ord
 def test_render_many_sends_the_requested_format_and_output(monkeypatch):
     library = Library([
         envelope({'items': [{'ok': True, 'result': PARSED}]}),
-        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+        envelope({'items': [{'ok': True, 'result': rendered('<svg/>')}]}),
     ])
     context = bind(monkeypatch, library)
     outcomes = context.render_many(['x + 1'], fonts=[logifos.font_resource('main', b'\x00')],
@@ -438,10 +484,10 @@ def test_render_many_falls_back_per_source_when_a_chunk_refuses_a_resource_limit
     library = Library([
         refusal(),
         envelope({'items': [{'ok': True, 'result': parsed}]}),
-        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+        envelope({'items': [{'ok': True, 'result': rendered('<svg/>')}]}),
         envelope({'items': [{'ok': False, 'error': PARSE_FAILURE}]}),
         envelope({'items': [{'ok': True, 'result': parsed}]}),
-        envelope({'items': [{'ok': True, 'result': {'svg': '<svg data-i="b"/>'}}]}),
+        envelope({'items': [{'ok': True, 'result': rendered('<svg data-i="b"/>')}]}),
     ])
     context = bind(monkeypatch, library)
     outcomes = context.render_many(
@@ -470,9 +516,9 @@ def test_render_many_chunks_sources_at_page_size(monkeypatch):
     sources = ['<math/>'] * 65
     library = Library([
         envelope({'items': [{'ok': True, 'result': PARSED}] * 64}),
-        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}] * 64}),
+        envelope({'items': [{'ok': True, 'result': rendered('<svg/>')}] * 64}),
         envelope({'items': [{'ok': True, 'result': PARSED}]}),
-        envelope({'items': [{'ok': True, 'result': {'svg': '<svg/>'}}]}),
+        envelope({'items': [{'ok': True, 'result': rendered('<svg/>')}]}),
     ])
     context = bind(monkeypatch, library)
     outcomes = context.render_many(sources, fonts=[logifos.font_resource('main', b'\x00')])
@@ -484,7 +530,7 @@ def test_render_many_chunks_sources_at_page_size(monkeypatch):
 
 def test_batch_results_parse_the_wire_shapes():
     result = logifos.BatchResult.from_result({'items': [
-        {'ok': True, 'result': {'svg': '<svg/>'}},
+        {'ok': True, 'result': rendered('<svg/>')},
         {'ok': False, 'error': PARSE_FAILURE}]})
     assert [outcome.ok for outcome in result.items] == [True, False]
     assert type(result.items[0].result) is logifos.SvgResult

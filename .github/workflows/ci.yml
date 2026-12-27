@@ -39,6 +39,20 @@ jobs:
       - name: Build the engine cdylib at the pinned revision
         run: cargo build --locked -p logifos-ffi --release
         working-directory: logifos-rs
+      # The engine's grading face, from the source its corpus/fonts.json pins.
+      - name: Fetch the grading font
+        shell: bash
+        run: |
+          font="$RUNNER_TEMP/STIXTwoMath-Regular.ttf"
+          curl -fsSL --retry 3 -o "$font" \
+            "https://raw.githubusercontent.com/google/fonts/823468bd7825152bce2b8fd2cf740432ad2fce8d/ofl/stixtwomath/STIXTwoMath-Regular.ttf"
+          expected=562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de
+          if command -v sha256sum >/dev/null 2>&1; then
+            echo "$expected  $font" | sha256sum -c -
+          else
+            echo "$expected  $font" | shasum -a 256 -c -
+          fi
+          echo "LOGIFOS_TEST_FONT=$font" >> "$GITHUB_ENV"
       - name: Install
         run: |
           python -m pip install maturin
@@ -48,6 +62,7 @@ jobs:
         run: python -m pytest tests -p no:cacheprovider -q
         env:
           LOGIFOS_TEST_LIBRARY: ${{ github.workspace }}/logifos-rs/target/release/liblogifos_ffi${{ matrix.os == 'macos-15' && '.dylib' || '.so' }}
+          LOGIFOS_TEST_FONT: ${{ runner.temp }}/STIXTwoMath-Regular.ttf
 
   # ============================================================================
   # Summary

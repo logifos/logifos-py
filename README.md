@@ -58,7 +58,11 @@ Each operation returns a typed result object whose attributes are read by name
 * `logifos.ParsedFormula` — `model` (the Formula wire model) and
   `formula_contract`.
 * `logifos.SvgResult` — `svg` (the document; `bytes(result)` encodes it as
-  UTF-8).
+  UTF-8) and `receipt`, a `logifos.Receipt` naming what produced the
+  document: `svg_sha256` (the document's UTF-8 bytes), `engine_version`,
+  `fonts` (the `logifos.ReceiptFont` faces the layout drew on, in
+  `fallback_order`, each with `id`, `sha256` and `face_index`) and the
+  `formula_contract` identity; `receipt.to_dict()` is the wire mapping.
 * `logifos.BatchResult` — `items`, a tuple of `logifos.BatchOutcome` in
   request order; each outcome carries `ok`, `result` (a `ParsedFormula` or
   `SvgResult`) and `error` (a `logifos.ErrorDetails`: `code`, `message`,
