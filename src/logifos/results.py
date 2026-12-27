@@ -128,18 +128,70 @@ class ParsedFormula:
 
 
 @dataclass(frozen=True)
-class SvgResult:
-    """The rendered SVG document."""
+class ReceiptFont:
+    """One face a render drew on, as the receipt names it."""
 
-    svg: str
+    id: str
+    sha256: str
+    face_index: int
 
     @classmethod
     def from_result(cls, result):
-        """Read the SVG document from a wire result, refusing any other shape."""
-        if (not isinstance(result, dict) or set(result) != {"svg"}
-                or not isinstance(result["svg"], str)):
+        """Read the face from a wire receipt, refusing any other shape."""
+        if (not isinstance(result, dict) or set(result) != set(cls.__dataclass_fields__)
+                or not isinstance(result["id"], str) or not isinstance(result["sha256"], str)
+                or type(result["face_index"]) is not int):
+            raise _malformed("the receipt font is malformed")
+        return cls(**result)
+
+
+@dataclass(frozen=True)
+class Receipt:
+    """What produced a document: its hash, the engine version, the faces the
+    layout drew on (in fallback order) and the Formula contract identity."""
+
+    svg_sha256: str
+    engine_version: str
+    fonts: tuple
+    formula_contract: ContractIdentity
+
+    @classmethod
+    def from_result(cls, result):
+        """Read the receipt from a wire render result, refusing any other shape."""
+        fields = {"svg_sha256", "engine_version", "fonts", "formula_contract"}
+        if (not isinstance(result, dict) or set(result) != fields
+                or not isinstance(result["svg_sha256"], str)
+                or not isinstance(result["engine_version"], str)
+                or not isinstance(result["fonts"], list)
+                or not isinstance(result["formula_contract"], dict)):
+            raise _malformed("the render receipt is malformed")
+        return cls(svg_sha256=result["svg_sha256"], engine_version=result["engine_version"],
+                   fonts=tuple(ReceiptFont.from_result(font) for font in result["fonts"]),
+                   formula_contract=ContractIdentity.from_result(result["formula_contract"]))
+
+    def to_dict(self):
+        """The wire mapping the receipt travels as."""
+        return {"svg_sha256": self.svg_sha256, "engine_version": self.engine_version,
+                "fonts": [{"id": font.id, "sha256": font.sha256, "face_index": font.face_index}
+                          for font in self.fonts],
+                "formula_contract": self.formula_contract.to_dict()}
+
+
+@dataclass(frozen=True)
+class SvgResult:
+    """The rendered SVG document and its receipt."""
+
+    svg: str
+    receipt: Receipt
+
+    @classmethod
+    def from_result(cls, result):
+        """Read the SVG document and its receipt from a wire result, refusing
+        any other shape."""
+        if (not isinstance(result, dict) or set(result) != {"svg", "receipt"}
+                or not isinstance(result["svg"], str) or not isinstance(result["receipt"], dict)):
             raise _malformed("the render result is malformed")
-        return cls(svg=result["svg"])
+        return cls(svg=result["svg"], receipt=Receipt.from_result(result["receipt"]))
 
     def __bytes__(self):
         return self.svg.encode("utf-8")
@@ -178,7 +230,7 @@ class BatchOutcome:
             raise _malformed("the batch outcome is malformed")
         if result["ok"] is True and set(result) == {"ok", "result"} and isinstance(result["result"], dict):
             value = result["result"]
-            if set(value) == {"svg"}:
+            if set(value) == {"svg", "receipt"}:
                 return cls(ok=True, result=SvgResult.from_result(value), error=None)
             if set(value) == {"model", "formula_contract"}:
                 return cls(ok=True, result=ParsedFormula.from_result(value), error=None)

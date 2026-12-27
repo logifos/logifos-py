@@ -76,6 +76,37 @@ def test_parse_native_returns_the_model_under_the_negotiated_contract(parsed, ca
     assert set(parsed.model) == {'class', 'fields'}
 
 
+@pytest.fixture
+def font_path():
+    selected = os.environ.get('LOGIFOS_TEST_FONT')
+    if not selected:
+        pytest.skip('set LOGIFOS_TEST_FONT to render through a real face')
+    return Path(selected).resolve(strict=True)
+
+
+def test_render_receipt_names_the_document_engine_faces_and_contract(native, parsed, font_path):
+    data = font_path.read_bytes()
+    fonts = [logifos.font_resource('audit', data), logifos.font_resource('alt', data)]
+    result = native.render_mathml('<math><mi>x</mi></math>', fonts=fonts,
+                                  options={'fallback_order': ['alt', 'audit']})
+    receipt = result.receipt
+    assert isinstance(receipt, logifos.Receipt)
+    assert receipt.svg_sha256 == hashlib.sha256(result.svg.encode('utf-8')).hexdigest()
+    assert receipt.engine_version == native.engine_version
+    assert receipt.fonts == (logifos.ReceiptFont('alt', hashlib.sha256(data).hexdigest(), 0),
+                             logifos.ReceiptFont('audit', hashlib.sha256(data).hexdigest(), 0))
+    assert receipt.formula_contract == parsed.formula_contract
+
+
+def test_render_outcomes_carry_the_receipt(native, font_path):
+    fonts = [logifos.font_resource('audit', font_path.read_bytes())]
+    outcomes = native.render_many(['<math><mi>x</mi></math>', '<math>'], fonts=fonts)
+    assert [outcome.ok for outcome in outcomes] == [True, False]
+    receipt = outcomes[0].result.receipt
+    assert receipt.svg_sha256 == hashlib.sha256(outcomes[0].result.svg.encode('utf-8')).hexdigest()
+    assert receipt.engine_version == native.engine_version
+
+
 @pytest.mark.parametrize('payload,code', [(b'', 'INVALID_JSON'), (b'\xff', 'INVALID_UTF8'),
                                         (b'{}\x00', 'INVALID_JSON'),
                                         (b'{"op":"a","op":"b"}', 'INVALID_JSON')])

@@ -102,6 +102,15 @@ jobs:
       - name: Build the engine cdylib at the pinned revision
         run: cargo build --locked -p logifos-ffi --release
         working-directory: logifos-rs
+      # The engine's grading face, from the source its corpus/fonts.json pins.
+      - name: Fetch the grading font
+        shell: bash
+        run: |
+          font="$RUNNER_TEMP/STIXTwoMath-Regular.ttf"
+          curl -fsSL --retry 3 -o "$font" \
+            "https://raw.githubusercontent.com/google/fonts/823468bd7825152bce2b8fd2cf740432ad2fce8d/ofl/stixtwomath/STIXTwoMath-Regular.ttf"
+          echo "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de  $font" | sha256sum -c -
+          echo "LOGIFOS_TEST_FONT=$font" >> "$GITHUB_ENV"
       - name: Install the PUBLISHED release from PyPI
         shell: bash
         # The CDN can lag the upload by a few seconds. Retry until it serves
@@ -163,6 +172,7 @@ jobs:
           cd "$RUNNER_TEMP"
           LOGIFOS_TEST_WHEEL="$wheel" \
           LOGIFOS_TEST_LIBRARY="$GITHUB_WORKSPACE/logifos-rs/target/release/${{ matrix.lib }}" \
+          LOGIFOS_TEST_FONT="$RUNNER_TEMP/STIXTwoMath-Regular.ttf" \
             python -m pytest -p no:cacheprovider "$GITHUB_WORKSPACE/tests" -q
 
   github-release:

@@ -17,7 +17,7 @@ from ._runtime import (
 )
 from .config import ConfigError, load_config, resolve_config, validate_config
 from .results import (BatchOutcome, BatchResult, Capabilities, ContractIdentity,
-                      ErrorDetails, Limits, ParsedFormula, SvgResult)
+                      ErrorDetails, Limits, ParsedFormula, Receipt, ReceiptFont, SvgResult)
 
 
 def _context(context, library_path):
