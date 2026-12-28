@@ -14,6 +14,7 @@ import json
 KEYS = frozenset({
     "version", "math_constants", "typography", "script_scale_percent",
     "script_script_scale_percent", "spacing", "structures", "canvas", "alt_text",
+    "profile",
 })
 
 
