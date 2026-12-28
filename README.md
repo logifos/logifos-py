@@ -166,7 +166,7 @@ the font's own value, so an empty file changes nothing. `logifos.load_config`
 and `logifos.validate_config` check the closed set of fields (`version`,
 `math_constants`, `typography`, `script_scale_percent`,
 `script_script_scale_percent`, `spacing`, `structures`, `canvas`,
-`alt_text`) and raise `ConfigError` on
+`alt_text`, `profile`) and raise `ConfigError` on
 an unknown field or an unsupported version; the engine validates every
 constant name and value inside, refusing typed with the field's path —
 `InvalidRequestError` at `/options/design/math_constants/<name>` for a name it

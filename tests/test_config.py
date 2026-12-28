@@ -34,6 +34,10 @@ def test_validate_config_stringifies_keys_and_defaults_the_version():
     assert design == {"version": 1, "math_constants": {"axis_height": 0.25}}
 
 
+def test_validate_config_accepts_the_profile_preset():
+    assert validate_config({"profile": "mathjax"}) == {"version": 1, "profile": "mathjax"}
+
+
 def test_validate_config_refuses_an_unknown_field():
     with pytest.raises(ConfigError, match="unknown configuration field: 'typograpy'"):
         validate_config({"typograpy": {}})
