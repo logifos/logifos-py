@@ -63,7 +63,8 @@ class DistributionSmoke(unittest.TestCase):
         vendored = [name for name in self.names if name.startswith("logifos.libs/")]
         self.assertTrue(all(name.endswith(".so.1") for name in vendored), vendored)
         expected = {"logifos/__init__.py", "logifos/_runtime.py", "logifos/config.py",
-                    "logifos/results.py", "logifos/py.typed", extensions[0], licenses[0]}
+                    "logifos/png.py", "logifos/results.py", "logifos/py.typed",
+                    extensions[0], licenses[0]}
         expected.update(DIST_INFO + name for name in ("METADATA", "WHEEL", "RECORD"))
         expected.update(sboms)
         expected.update(vendored)
@@ -107,7 +108,7 @@ class DistributionSmoke(unittest.TestCase):
         self.assertEqual(metadata.version("logifos"), VERSION)
         distribution = metadata.distribution("logifos")
         self.assertEqual(imported, Path(distribution.locate_file("logifos/__init__.py")).resolve())
-        for name in ("__init__.py", "_runtime.py"):
+        for name in ("__init__.py", "_runtime.py", "png.py"):
             installed = distribution.locate_file("logifos/" + name)
             self.assertEqual(installed.read_bytes(), self.wheel.read("logifos/" + name))
         installed_licenses = [file for file in distribution.files

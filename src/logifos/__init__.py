@@ -6,6 +6,7 @@ from ._runtime import (
     FontError,
     InvalidRequestError,
     LogifosError,
+    MissingDependencyError,
     NativeContext,
     NativeLibraryError,
     OperationNotImplementedError,
@@ -18,6 +19,11 @@ from ._runtime import (
 from .config import ConfigError, load_config, resolve_config, validate_config
 from .results import (BatchOutcome, BatchResult, Capabilities, ContractIdentity,
                       ErrorDetails, Limits, ParsedFormula, Receipt, ReceiptFont, SvgResult)
+from . import png
+from .png import (PngDuplicateFontError, PngEncodingError, PngError, PngFontError,
+                  PngFontMetadataError, PngForbiddenReferenceError, PngInputError,
+                  PngLimitError, PngMissingFamilyError, PngMissingGlyphError,
+                  PngNativeError, PngProfileError, PngResult)
 
 
 def _context(context, library_path):
@@ -28,6 +34,16 @@ def _context(context, library_path):
             raise TypeError("context must be a NativeContext")
         return context
     return NativeContext(library_path)
+
+
+def render_png(svg, profile=None, library=None) -> PngResult:
+    """Convert an SVG document to PNG through the svgpng native renderer.
+
+    Equivalent to :func:`logifos.png.render`: ``profile`` carries width,
+    height, scale and background; ``library`` selects the svgpng native
+    shared library, defaulting to ``LOGIFOS_SVGPNG_LIBRARY``.
+    """
+    return png.render(svg, profile=profile, library=library)
 
 
 def negotiate(*, context=None, library_path=None, options=None) -> Capabilities:

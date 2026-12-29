@@ -172,6 +172,56 @@ constant name and value inside, refusing typed with the field's path —
 `InvalidRequestError` at `/options/design/math_constants/<name>` for a name it
 does not know. Pass either `config=` or `options["design"]`, never both.
 
+### PNG output
+
+The engine emits SVG (`fmt="svg"`); a PNG request is refused
+`UnsupportedOutputError` (`UNSUPPORTED_OUTPUT`) by the engine's contract. A
+rendered document converts to PNG through the claricle `svgpng` native renderer
+(github.com/claricle/svgpng), the explicit-input SVG-to-PNG renderer. The
+native library is optional and is not bundled in the wheel — supply it with
+the `library` argument or `LOGIFOS_SVGPNG_LIBRARY`. It is loaded lazily on the
+first conversion, so importing `logifos` probes nothing:
+
+```python
+result = logifos.render_mathml(mathml, fonts=fonts)
+png = result.to_png()              # a logifos.PngResult
+open("formula.png", "wb").write(png.png)
+png.width  # => the viewport in CSS pixels
+```
+
+Convert any SVG document (str or bytes) with
+`logifos.png.render(svg, profile=None, library=None)` (also available as
+`logifos.render_png`); `logifos.SvgResult#to_png(profile=None, library=None)`
+is the same conversion on a render result. Both return a `logifos.PngResult`
+with `png` (bytes), `width` and `height`. Without a configured library the
+call raises `logifos.MissingDependencyError`; a library that cannot be loaded
+raises `logifos.NativeLibraryError`. The svgpng renderer's statuses surface as
+typed `logifos.PngError` subclasses (`PngInputError`, `PngProfileError`,
+`PngLimitError`, `PngForbiddenReferenceError`, `PngNativeError`,
+`PngEncodingError` and the font error classes).
+
+`profile` is svgpng's profile mapping: `width` and `height` in pixels (positive
+integers, each up to 32768, 64,000,000 pixels in total), a decimal-string
+`scale` such as `"4"` (the layout is 18 px/em, so `"4"` renders at the 72 px/em
+reference receipts rasterize at), or a `background` colour (`"transparent"`,
+`#RRGGBB`, or `#RRGGBBAA`, premultiplied as svgpng does). `scale` cannot be
+combined with `width` or `height`. Without a profile the output is the
+viewport the SVG root declares, in CSS pixels, resolved from its `width`,
+`height` and `viewBox` attributes (defaulting to 300×150). A logifos SVG
+carries glyph outlines as paths and no text, so no font input is needed; the
+caller's font bytes therefore do not travel to svgpng.
+
+To select a library explicitly:
+
+```python
+png = logifos.png.render(svg, profile={"scale": "2"},
+                         library="/path/to/svgpng.so")
+```
+
+```sh
+export LOGIFOS_SVGPNG_LIBRARY=/path/to/svgpng.dylib
+```
+
 ## Wheels
 
 PyPI carries wheels only (no sdist), each with the engine compiled in; one

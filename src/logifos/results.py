@@ -202,6 +202,16 @@ class SvgResult:
     def __bytes__(self):
         return self.svg.encode("utf-8")
 
+    def to_png(self, profile=None, library=None):
+        """Convert this render to PNG through the svgpng native renderer.
+
+        ``profile`` is svgpng's profile mapping (width, height, scale,
+        background); ``library`` selects the svgpng native shared library,
+        defaulting to ``LOGIFOS_SVGPNG_LIBRARY``. See :mod:`logifos.png`.
+        """
+        from .png import render
+        return render(self.svg, profile=profile, library=library)
+
 
 @dataclass(frozen=True)
 class ErrorDetails:
