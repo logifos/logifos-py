@@ -299,20 +299,24 @@ class NativeContext:
 
         ``fonts`` is a list of ``logifos.font_resource`` mappings; the
         fallback order defaults to their ids. ``config`` is a render
-        configuration (a mapping or the path to a configuration file).
+        configuration (a mapping or the path to a configuration file). The
+        resolved options travel to the parse too, so the mathjax profile
+        reads the source in MathJax's display convention (rs#304).
         """
-        parsed = self.parse(source)
+        resolved = resolve_config(options, config)
+        parsed = self.parse(source, options=self._parse_options(options, config))
         return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
-                           options=self._render_options(options, config, fonts))
+                           options=self._render_options(resolved, None, fonts))
 
     def render_latex(self, source, *, fonts, fmt="svg", options=None, config=None) -> SvgResult:
         """Parse a LaTeX source document and render it under the parsed contract.
 
         ``fonts`` and ``config`` are those of :meth:`render_mathml`.
         """
-        parsed = self.parse_latex(source)
+        resolved = resolve_config(options, config)
+        parsed = self.parse_latex(source, options=self._parse_options(options, config))
         return self.render(parsed.model, fmt, formula_contract=parsed.formula_contract,
-                           options=self._render_options(options, config, fonts))
+                           options=self._render_options(resolved, None, fonts))
 
     def batch(self, items, *, options=None) -> BatchResult:
         """Run parse and render items under one shared options block.
@@ -358,10 +362,7 @@ class NativeContext:
 
     def _render_chunk(self, sources, fonts, fmt, options, config, format):
         outcomes = [None] * len(sources)
-        # The parse half reads only the limits: fonts and the render options
-        # would pay their validation on both halves.
-        parse_options = ({"limits": options["limits"]}
-                         if isinstance(options, dict) and "limits" in options else None)
+        parse_options = self._parse_options(options, config)
         parsed = self.batch(
             [{"op": "parse", "format": format, "source": source} for source in sources],
             options=parse_options)
@@ -383,6 +384,23 @@ class NativeContext:
             for index, outcome in zip(render_indexes, rendered.items):
                 outcomes[index] = outcome
         return outcomes
+
+    @staticmethod
+    def _parse_options(options, config):
+        """The parse half's options: the limits and the design block.
+
+        Parse reads no fonts, so the fonts and the rest of the render
+        options (``fallback_order``) stay on the render half; the design
+        block travels so the mathjax profile reads each source in MathJax's
+        display convention (rs#304).
+        """
+        parse_options = {}
+        if isinstance(options, dict) and "limits" in options:
+            parse_options["limits"] = options["limits"]
+        resolved = resolve_config(options, config)
+        if isinstance(resolved, dict) and "design" in resolved:
+            parse_options["design"] = resolved["design"]
+        return parse_options or None
 
     @staticmethod
     def _render_options(options, config, fonts):
