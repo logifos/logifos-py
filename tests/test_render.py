@@ -294,6 +294,31 @@ def test_render_mathml_parses_and_renders_under_the_parsed_contract(monkeypatch)
     assert second['options']['fallback_order'] == ['main']
 
 
+def test_render_mathml_passes_the_design_profile_to_the_parse(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library([envelope(parsed), envelope(rendered('<svg/>'))])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    context.render_mathml('<math><msup><mi>x</mi><mn>2</mn></msup></math>',
+                          fonts=fonts, config={'profile': 'mathjax'})
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['options'] == {'design': {'version': 1, 'profile': 'mathjax'}}
+    assert second['options']['design'] == {'version': 1, 'profile': 'mathjax'}
+
+
+def test_render_mathml_keeps_the_render_options_off_the_parse(monkeypatch):
+    parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
+    library = Library([envelope(parsed), envelope(rendered('<svg/>'))])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    context.render_mathml('<math><mi>x</mi></math>', fonts=fonts,
+                          options={'fallback_order': ['main'], 'limits': {'source_bytes': 4096}})
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['options'] == {'limits': {'source_bytes': 4096}}
+    assert second['options']['fallback_order'] == ['main']
+    assert second['options']['fonts'][0]['id'] == 'main'
+
+
 def test_parse_latex_sends_the_latex_format_and_returns_the_typed_model(monkeypatch):
     parsed = {'model': {'class': 'Math::Formula', 'fields': {}}, 'formula_contract': CONTRACT}
     library = Library(envelope(parsed))
@@ -466,6 +491,20 @@ def test_render_many_runs_a_batch_parse_then_a_batch_render_and_keeps_source_ord
     assert outcomes[0].result.svg == '<svg data-i="0"/>'
     assert outcomes[1].result is None and outcomes[1].error.code == 'INVALID_SOURCE'
     assert outcomes[2].result.svg == '<svg data-i="2"/>'
+
+
+def test_render_many_passes_the_design_profile_to_the_batch_parse(monkeypatch):
+    parse_items = [{'ok': True, 'result': {'model': {'class': 'Math::Formula', 'fields': {}},
+                                            'formula_contract': CONTRACT}}]
+    render_items = [{'ok': True, 'result': rendered('<svg/>')}]
+    library = Library([envelope({'items': parse_items}), envelope({'items': render_items})])
+    context = bind(monkeypatch, library)
+    fonts = [logifos.font_resource('main', b'\x00\xff')]
+    context.render_many(['<math><msup><mi>x</mi><mn>2</mn></msup></math>'],
+                        fonts=fonts, config={'profile': 'mathjax'})
+    first, second = (json.loads(payload) for payload in library.inputs)
+    assert first['options'] == {'design': {'version': 1, 'profile': 'mathjax'}}
+    assert second['options']['design'] == {'version': 1, 'profile': 'mathjax'}
 
 
 def test_render_many_sends_the_requested_format_and_output(monkeypatch):
