@@ -34,6 +34,10 @@ class NativeLibraryError(LogifosError):
     """The selected library cannot be loaded or is incompatible."""
 
 
+class MissingDependencyError(LogifosError):
+    """An optional dependency a feature needs is not installed or configured."""
+
+
 class ProtocolError(LogifosError):
     """The native response violates the supported envelope contract."""
 
