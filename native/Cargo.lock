@@ -366,15 +366,15 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "logifos"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "base64",
  "logifos-json",
  "logifos-layout",
  "logifos-model",
  "logifos-svg",
- "plurimath-facade",
+ "plurimath",
  "serde",
  "serde_json",
  "sha2 0.10.8",
@@ -382,8 +382,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "logifos",
  "pyo3",
@@ -391,8 +391,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "serde",
  "serde_json",
@@ -400,8 +400,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -410,8 +410,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -427,8 +427,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.11"
-source = "git+https://github.com/logifos/logifos-rs?rev=76498931ece6ffe37ea80cb29d1c18501d9ee715#76498931ece6ffe37ea80cb29d1c18501d9ee715"
+version = "0.1.13"
+source = "git+https://github.com/logifos/logifos-rs?rev=98a77b9fef637b0d2b139935e4a150f53ccc2f0f#98a77b9fef637b0d2b139935e4a150f53ccc2f0f"
 dependencies = [
  "logifos-layout",
 ]
@@ -548,28 +548,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "plurimath-amath"
-version = "0.1.1"
-source = "git+https://github.com/plurimath/amath-rs?rev=28dc385d617f94ed0d746e23344d35101c9cceb4#28dc385d617f94ed0d746e23344d35101c9cceb4"
-dependencies = [
- "lutaml-rs",
- "parsanol",
- "serde",
- "serde_json",
- "sha2 0.11.0",
-]
-
-[[package]]
-name = "plurimath-facade"
-version = "0.1.1"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=1b814417eca56434b3b47762617217d9a6b80475#1b814417eca56434b3b47762617217d9a6b80475"
+name = "plurimath"
+version = "0.1.9"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=defb54f1a56c4114297ec1a31ceef264f38f24ec#defb54f1a56c4114297ec1a31ceef264f38f24ec"
 dependencies = [
  "asciiunits",
  "latexmath",
  "moxml",
  "parsanol",
  "plurimath-amath",
- "plurimath-json",
  "plurimath-umath",
  "regex",
  "rhoella",
@@ -579,12 +566,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "plurimath-json"
+name = "plurimath-amath"
 version = "0.1.1"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=1b814417eca56434b3b47762617217d9a6b80475#1b814417eca56434b3b47762617217d9a6b80475"
+source = "git+https://github.com/plurimath/amath-rs?rev=28dc385d617f94ed0d746e23344d35101c9cceb4#28dc385d617f94ed0d746e23344d35101c9cceb4"
 dependencies = [
+ "lutaml-rs",
+ "parsanol",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
 ]
 
 [[package]]
