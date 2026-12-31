@@ -366,8 +366,8 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "logifos"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "base64",
  "logifos-json",
@@ -382,8 +382,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-ffi"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "logifos",
  "pyo3",
@@ -391,8 +391,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-json"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "serde",
  "serde_json",
@@ -400,8 +400,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-layout"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "fontisan",
  "logifos-model",
@@ -410,8 +410,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-model"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "logifos-json",
  "serde_json",
@@ -427,8 +427,8 @@ dependencies = [
 
 [[package]]
 name = "logifos-svg"
-version = "0.1.16"
-source = "git+https://github.com/logifos/logifos-rs?rev=5b02270a6122673a732946bbf645d9bf65cac1c7#5b02270a6122673a732946bbf645d9bf65cac1c7"
+version = "0.1.17"
+source = "git+https://github.com/logifos/logifos-rs?rev=59f7d3573d46e269d180c17ab2086294274d26df#59f7d3573d46e269d180c17ab2086294274d26df"
 dependencies = [
  "logifos-layout",
 ]
@@ -549,8 +549,8 @@ dependencies = [
 
 [[package]]
 name = "plurimath"
-version = "0.1.11"
-source = "git+https://github.com/plurimath/plurimath-rs?rev=3d937d5a49f61a8c796b9e263dfea01707c94a3a#3d937d5a49f61a8c796b9e263dfea01707c94a3a"
+version = "0.1.12"
+source = "git+https://github.com/plurimath/plurimath-rs?rev=08e819ca878a63a15f5ac5bc673c5c6b401a1e8f#08e819ca878a63a15f5ac5bc673c5c6b401a1e8f"
 dependencies = [
  "asciiunits",
  "latexmath",
